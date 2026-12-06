@@ -71,6 +71,17 @@ jest.mock('@/hooks/use-notes', () => ({
     flush: mockFlush,
   }),
 }))
+jest.mock('@/components/tasks/copy-task-link-button', () => ({
+  CopyTaskLinkButton: ({
+    projectId,
+    goalId,
+    taskId,
+  }: {
+    projectId: string
+    goalId: string
+    taskId: string
+  }) => <button type="button">link:{`${projectId}/${goalId}/${taskId}`}</button>,
+}))
 jest.mock('@/components/tasks/copy-task-note-button', () => ({
   CopyTaskNoteButton: ({
     taskId,
@@ -146,6 +157,14 @@ describe('TaskDetail', () => {
     for (const name of ['時間記録', '編集・依存設定', 'AIで分割']) {
       expect(screen.getByRole('button', { name })).toBeEnabled()
     }
+  })
+
+  it("offers a link to the task's page", () => {
+    render(<TaskDetail taskId={task.id} />)
+
+    expect(
+      screen.getByRole('button', { name: 'link:project-1/goal-1/task-1' }),
+    ).toBeInTheDocument()
   })
 
   it('saves note edits as HTML', () => {

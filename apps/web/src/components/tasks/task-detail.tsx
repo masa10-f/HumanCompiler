@@ -27,6 +27,7 @@ import { LogFormDialog } from '@/components/logs/log-form-dialog'
 import { ContextNotePanel } from '@/components/notes/context-note-panel'
 import { NoteConflictAlert } from '@/components/notes/note-conflict-alert'
 import { NoteLogSection } from '@/components/notes/note-log-section'
+import { CopyTaskLinkButton } from '@/components/tasks/copy-task-link-button'
 import { CopyTaskNoteButton } from '@/components/tasks/copy-task-note-button'
 import { TaskEditDialog } from '@/components/tasks/task-edit-dialog'
 import { TaskStatusSelect } from '@/components/tasks/task-status-select'
@@ -310,6 +311,9 @@ export function TaskDetail({
               AIで分割
             </Button>
           </GoalTaskAssistantDialog>
+        )}
+        {projectId && (
+          <CopyTaskLinkButton projectId={projectId} goalId={task.goal_id} taskId={task.id} />
         )}
       </div>
 

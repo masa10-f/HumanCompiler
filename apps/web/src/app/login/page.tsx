@@ -12,11 +12,20 @@ import { toast } from '@/hooks/use-toast'
 import { Loader2 } from 'lucide-react'
 import Image from 'next/image'
 import { RedirectIfAuthenticated } from '@/components/redirect-if-authenticated'
+import { afterLoginPath, DEFAULT_AFTER_LOGIN_PATH } from '@/lib/login-redirect'
+
+/** The page that sent the user here (its `next`), else the dashboard. */
+function initialAfterLoginPath(): string {
+  return typeof window === 'undefined'
+    ? DEFAULT_AFTER_LOGIN_PATH
+    : afterLoginPath(window.location.search)
+}
 
 export default function LoginPage() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [loading, setLoading] = useState(false)
+  const [nextPath] = useState(initialAfterLoginPath)
   const router = useRouter()
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -34,7 +43,7 @@ export default function LoginPage() {
     try {
       setLoading(true)
       await signIn(email, password)
-      router.push('/dashboard')
+      router.push(nextPath)
     } catch (error: unknown) {
       toast({
         title: 'ログインに失敗しました',
@@ -48,7 +57,7 @@ export default function LoginPage() {
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-blue-50 to-indigo-100 dark:from-gray-900 dark:to-gray-800 p-4">
-      <RedirectIfAuthenticated />
+      <RedirectIfAuthenticated to={nextPath} />
       <Card className="w-full max-w-md">
         <CardHeader className="text-center">
           <div className="flex justify-center mb-4">

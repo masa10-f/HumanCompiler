@@ -12,6 +12,8 @@ import { useAuth } from '@/hooks/use-auth';
 import { useGoal } from '@/hooks/use-goals-query';
 import { useProject } from '@/hooks/use-project-query';
 import { useAllTasksByGoal, useTask } from '@/hooks/use-tasks-query';
+import { loginPath } from '@/lib/login-redirect';
+import { taskPagePath } from '@/lib/tasks/task-paths';
 
 function PageShell({ children }: { children: React.ReactNode }) {
   return (
@@ -55,9 +57,10 @@ export default function TaskDetailPage() {
 
   useEffect(() => {
     if (!authLoading && !isAuthenticated) {
-      router.push('/login');
+      // This page is what a copied task link opens: come back to it after login.
+      router.push(loginPath(taskPagePath(projectId, goalId, taskId)));
     }
-  }, [authLoading, isAuthenticated, router]);
+  }, [authLoading, isAuthenticated, router, projectId, goalId, taskId]);
 
   if (authLoading || projectLoading || goalLoading || taskLoading || !isAuthenticated) {
     return (
