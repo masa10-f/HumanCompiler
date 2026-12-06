@@ -1,7 +1,7 @@
 'use client'
 
-import { useState } from 'react'
-import { useRouter } from 'next/navigation'
+import { Suspense, useState } from 'react'
+import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -12,21 +12,33 @@ import { toast } from '@/hooks/use-toast'
 import { Loader2 } from 'lucide-react'
 import Image from 'next/image'
 import { RedirectIfAuthenticated } from '@/components/redirect-if-authenticated'
-import { afterLoginPath, DEFAULT_AFTER_LOGIN_PATH } from '@/lib/login-redirect'
+import { afterLoginPath } from '@/lib/login-redirect'
 
-/** The page that sent the user here (its `next`), else the dashboard. */
-function initialAfterLoginPath(): string {
-  return typeof window === 'undefined'
-    ? DEFAULT_AFTER_LOGIN_PATH
-    : afterLoginPath(window.location.search)
+/** The login screen without its form: shown until the URL's query is known. */
+function LoginBackdrop() {
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 dark:from-gray-900 dark:to-gray-800" />
+  )
 }
 
 export default function LoginPage() {
+  // useSearchParams needs a Suspense boundary to prerender the page.
+  return (
+    <Suspense fallback={<LoginBackdrop />}>
+      <LoginForm />
+    </Suspense>
+  )
+}
+
+function LoginForm() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [loading, setLoading] = useState(false)
-  const [nextPath] = useState(initialAfterLoginPath)
   const router = useRouter()
+  // The page that sent the user here (its `next`), else the dashboard. Read
+  // from the router, not window.location: on a client-side navigation to this
+  // page, the browser's URL is still the previous page's while this renders.
+  const nextPath = afterLoginPath(useSearchParams().toString())
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
