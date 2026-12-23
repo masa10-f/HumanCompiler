@@ -243,6 +243,7 @@ def test_a_run_goes_from_the_request_to_the_note(
     assert first["spec"]["instructions"] == "誤差を測る"
     assert first["spec"]["context"]["note_markdown"] == "背景"
     assert first["history"] == []
+    assert first["project_id"] == str(task.goal.project_id)
     beat = worker.report(
         first,
         "heartbeat",
@@ -601,6 +602,18 @@ def test_a_repeat_outside_the_rules_is_refused(
 ):
     parent = reviewed(worker, task)
     assert repeat(parent, relation, **body).status_code == 422
+
+
+def test_a_repeat_stays_in_the_project_of_its_parent(
+    session: Session, worker: Worker, task: Task
+):
+    parent = reviewed(worker, task)
+    other = seed_project(session, USER_A)
+    moved = worker.workspaces[0] | {"project_id": str(other.id)}
+    assert worker.register(workspaces=[moved]).status_code == 200
+    assert repeat(parent, "replication").status_code == 422
+    assert repeat(parent, "variation", spec=spec()).status_code == 422
+    assert len(session.exec(select(AgentRun)).all()) == 1
 
 
 def test_a_run_that_never_started_cannot_be_repeated(worker: Worker, task: Task):

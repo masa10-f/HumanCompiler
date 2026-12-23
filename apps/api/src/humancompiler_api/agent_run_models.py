@@ -497,6 +497,9 @@ class ClaimResponse(BaseModel):
     turn_id: UUID
     lease_id: UUID
     lease_expires_at: datetime
+    project_id: UUID | None = Field(
+        description="The project the workspace must still belong to on the worker"
+    )
     workspace: str
     repo: str
     title: str

@@ -268,6 +268,9 @@ def _repeated_run(
         raise _conflict(f"The parent run has no {start_from} commit to start from")
     worker = _user_worker(session, user_id, parent.worker_id)
     workspace = _workspace(worker, parent.workspace)
+    # The worker may have registered the key for another folder since.
+    if workspace.project_id != parent.project_id:
+        raise _unprocessable("The workspace now belongs to another project")
     if parent.repo not in workspace.repos:
         raise _unprocessable("The worker no longer offers the parent run's repo")
     budget = (
@@ -1031,6 +1034,7 @@ def claim_run(session: Session, principal: AgentPrincipal) -> ClaimResponse | No
             turn_id=turn.id,
             lease_id=run.lease_id,
             lease_expires_at=run.lease_expires_at,
+            project_id=run.project_id,
             workspace=run.workspace,
             repo=run.repo,
             title=run.title,
