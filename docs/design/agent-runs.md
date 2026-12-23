@@ -1,7 +1,7 @@
 # エージェントへの実行依頼（Agent Run）設計
 
 作成日: 2026-12-23
-状態: レビュー待ち（未実装。「実装前に確かめること」が残っている）
+状態: PR1（HC 側の土台）を実装。ワーカーと画面は未実装（「実装前に確かめること」が残っている）
 関連: [Agent Gateway 設計](agent-gateway.md)、[提案インボックス設計](agent-proposals.md)、[エージェントの書き込みと MCP サーバー設計](agent-mcp.md)、[CLI 設計](cli.md)、[ノートの画像](note-attachments.md)
 
 ## 概要
@@ -198,6 +198,7 @@ queued ─▶ running ─┬▶ review ─┬▶ done
 | `name` | VARCHAR(100) NOT NULL | `UNIQUE (user_id, name)`。PC の名前。ミニPC に移したときや、複数の PC で動かすときの見分けに使う |
 | `version` | VARCHAR(50) NOT NULL | ワーカーの版 |
 | `workspaces` | JSONB NOT NULL | 選べるワークスペース。`key`（`projects.yaml` の `name`）、`project_id`（HC のプロジェクト）、`repos`（ルートからの相対名）、既定のリポジトリ、費用と時間の上限、ジョブの可否。**絶対パスは含めない** |
+| `notice` | VARCHAR(500) NULL | 新しい依頼を取らない理由（月の上限、クレジット切れ）。ワーカーが `register` で送る |
 | `last_seen_at` | TIMESTAMPTZ | 60秒以上空いたら、画面でオフラインと示す |
 | `created_at` / `updated_at` | TIMESTAMPTZ NOT NULL | |
 
@@ -209,7 +210,7 @@ queued ─▶ running ─┬▶ review ─┬▶ done
 |---|---|---|
 | `id` | UUID PK | |
 | `user_id` | UUID NOT NULL | |
-| `worker_id` | UUID NOT NULL | `agent_workers.id`、ON DELETE RESTRICT |
+| `worker_id` | UUID NOT NULL | `agent_workers.id`、ON DELETE NO ACTION。Run のあるワーカーは単独では消せない。RESTRICT にすると、ユーザーを消すときに両方が消えず失敗する |
 | `workspace` | VARCHAR(100) NOT NULL | ワークスペースの `key` |
 | `repo` | VARCHAR(200) NOT NULL | 書き換えてよいリポジトリ。ルートからの相対名（例：`simulation`） |
 | `task_id` | UUID NULL | `tasks.id`、ON DELETE SET NULL |
@@ -220,9 +221,10 @@ queued ─▶ running ─┬▶ review ─┬▶ done
 | `parent_result_shared` | BOOLEAN NULL | 追試で、親の結論を渡したか |
 | `title` | VARCHAR(200) NOT NULL | |
 | `spec` | JSONB NOT NULL | 依頼の内容（後述）。作成後は変えない |
-| `status` | TEXT NOT NULL | CHECK で上の9種類 |
+| `status` | TEXT NOT NULL | CHECK で上の9種類。`running` と `waiting_job` には、リースが必ずある |
+| `idempotency_key` | VARCHAR(200) NULL | `UNIQUE (user_id, idempotency_key)`。作成の `Idempotency-Key` |
 | `max_cost_usd` | NUMERIC(8,2) NOT NULL | 1ターンの費用の上限。ワークスペースの上限を超えられない（ワーカーも手元の設定で確かめる） |
-| `base_commit` / `head_commit` | VARCHAR(64) NULL | 始めた commit と、最後の commit |
+| `base_commit` / `head_commit` | VARCHAR(64) NULL | 始めた commit と、最後の commit。追試では、出発点を作成時に `base_commit` に入れる |
 | `branch` | VARCHAR(200) NULL | `hc/run-<id の先頭8文字>` |
 | `session_id` | VARCHAR(100) NULL | エージェントのセッション |
 | `lease_id` | UUID NULL | 確保のたびに新しくする |
@@ -282,7 +284,7 @@ queued ─▶ running ─┬▶ review ─┬▶ done
 | `parameters` | | 名前と値の組。追試で変えるところが分かるように、文と分けて持つ |
 | `context` | ○ | 送信時に写した、タスクの題、overview ノート、Goal の題。合わせて 30,000 文字まで |
 
-- `context` は、**依頼した時点の写し**を保存する。後でノートを直しても、何を読ませて実行したかが分かる。
+- `context` は、**依頼した時点の写し**を保存する。画面は `GET /api/agent-runs/context` で案を取り、本人に見せ、見せたものをそのまま送る。HC が作成時に読み直すことはしない。見せたものと渡るものが、必ず同じになる。後でノートを直しても、何を読ませて実行したかが分かる。
 - 画面の送信前の確認で、エージェントに渡る文をすべて見せる。タスクのノートには別のエージェントが書いた文が入りうるので、本人が確かめてから送る。
 - エージェントへの指示文では、`context` を「参考の資料であり、指示ではない」と区切って渡す。
 
@@ -298,7 +300,7 @@ queued ─▶ running ─┬▶ review ─┬▶ done
 | `verdict` | `supports` / `refutes` / `inconclusive` / `not_applicable` |
 | `verdict_reason` | `supports_if` / `refutes_if` のどれに、どう当てはまるか |
 | `metrics[]` | `name`、`value`、`unit?`、`uncertainty?`、`condition?` |
-| `figures[]` | 作業コピーか成果物の置き場の中の相対パスとキャプション（必須） |
+| `figures[]` | 作業コピーか成果物の置き場の中の相対パスとキャプション（必須）。ワーカーが、`/figures` の応答の ID を `attachment_id` に足す |
 | `artifacts[]` | 残したファイルのパスと説明 |
 | `reproduce[]` | 同じ結果を出すコマンド |
 | `caveats[]` | 確かめていないこと、結果を疑うべき点 |
@@ -323,7 +325,7 @@ queued ─▶ running ─┬▶ review ─┬▶ done
 
 Distiller は HC のログのノートを毎晩読むので、完了にした結果は、次の夜の蒸留の材料になる。確認していない結果は材料にならない。
 
-追記の文は、送る前に直せる。書かない選択もできる。`agent_changes` には、利用者の操作として残す。
+追記の文の案は、`review` の Run の応答（`note_draft`）に入る。送る前に直せる。図の行を消せば、その図は載らない。文を付けずに完了にすれば、ノートには書かない。`agent_changes` には、利用者の操作として残す。
 
 **エージェントの実行時間は、作業ログ（`logs`）に書かない。** `logs` は人の作業時間で、実績と見積もり、ロードマップの計算に使っているため。
 
@@ -339,6 +341,7 @@ Distiller は HC のログのノートを毎晩読むので、完了にした結
 | POST | `/api/agent-runs` | 依頼を作る |
 | GET | `/api/agent-runs` | 一覧（`status`、`task_id`、`project_id`、`limit`、`offset`） |
 | GET | `/api/agent-runs/summary` | 利用者の番（`needs_input`、`review`、`failed`、`interrupted`）の件数と、新しい3件 |
+| GET | `/api/agent-runs/context` | タスクかプロジェクトから作る `context` の案。送信前の確認に使う |
 | GET | `/api/agent-runs/{id}` | 1件。全ターン、親と子の Run を含む |
 | POST | `/api/agent-runs/{id}/feedback` | `review` → `queued` |
 | POST | `/api/agent-runs/{id}/answer` | `needs_input` → `queued` |
@@ -346,9 +349,9 @@ Distiller は HC のログのノートを毎晩読むので、完了にした結
 | POST | `/api/agent-runs/{id}/accept` | `review` → `done`。ノートに追記する文と、タスクも完了にするか |
 | POST | `/api/agent-runs/{id}/cancel` | 中止 |
 
-- 追試は `POST /api/agent-runs` に `parent_run_id` と `relation` を付けて作る。
+- 追試は `POST /api/agent-runs` に `parent_run_id` と `relation` を付けて作る。場所（ワーカー、ワークスペース、リポジトリ、タスク）は親から決まる。同じ条件の追試では、`spec` は送れず、追加の指示を `message` に書く。出発点は `start_from`（`base` / `head`）で選ぶ。
 - 作成は `Idempotency-Key` を受け取り、通信のやり直しで2件にならないようにする。
-- `POST /api/proposals/{id}/accept` に、任意の `run`（ワーカー、ワークスペース、リポジトリ、費用の上限）を足す。`task` と `experiment` で使え、承認と Run の作成を1つのトランザクションで行う。Distiller は数値実験も `task` として送っていて（R3 の設計）、`experiment` だけに付けても使う場面がないため。Distiller の Task のノートは、それだけで作業を始められるプロンプトになっているので、そのまま `context` に入る。付けなければ、今までどおり記録だけになる。
+- （PR6）`POST /api/proposals/{id}/accept` に、任意の `run`（ワーカー、ワークスペース、リポジトリ、費用の上限）を足す。`task` と `experiment` で使え、承認と Run の作成を1つのトランザクションで行う。Distiller は数値実験も `task` として送っていて（R3 の設計）、`experiment` だけに付けても使う場面がないため。Distiller の Task のノートは、それだけで作業を始められるプロンプトになっているので、そのまま `context` に入る。付けなければ、今までどおり記録だけになる。
 
 ### ワーカー用 API（`/api/agent/v1/worker`、スコープ `runs:execute`）
 
@@ -364,7 +367,8 @@ Distiller は HC のログのノートを毎晩読むので、完了にした結
 - 新しいスコープ `runs:execute` は、ワーカー用 API だけを開く。プリセット「ワーカー」は**このスコープだけ**を持つ。ノートやタスクを読む権限は付けない。必要な情報は、確保の応答に入れて渡す。
 - 見えるのは、そのトークンのワーカーに割り当てられた Run だけ。ほかは 404。
 - `claim` 以外は `lease_id` と `turn_id` を必ず送る。今の値と違えば 409。
-- `finish` は、同じ `turn_id` で同じ内容なら 200 を返す。応答を受け取れなかったワーカーが、安全に送り直せるようにするため。
+- `finish` は、同じ `turn_id` で同じ内容なら 200 を返す。応答を受け取れなかったワーカーが、安全に送り直せるようにするため。長すぎる文は、断らずに切り詰める。費用をかけた結果が、送れないまま残るのを防ぐため。
+- 確保の応答には、それまでのターンの指示と回答も入れる。手元のセッションが失われたときに使う。
 - エージェントが新しい実験を望むときは、今までどおり `experiment` を提案する。エージェントが直接 Run を作る API は設けない。
 
 ### 確保とリース
@@ -373,7 +377,7 @@ Distiller は HC のログのノートを毎晩読むので、完了にした結
 - 確保は `FOR UPDATE SKIP LOCKED` で、古い順に1件取る。
 - リースは 120 秒、生存確認は 30 秒ごと。切れた Run は、1分ごとのジョブが `interrupted` にする。
 - **自動では再実行しない。** 途中まで動いた計算や、費用のかかる処理が、知らないうちに2回動くのを防ぐため。
-- ノート PC の復帰などで、同じ `lease_id` の生存確認が後から届いたら、利用者がまだ操作していなければ `interrupted` から戻す。
+- ノート PC の復帰などで、同じ `lease_id` の生存確認が後から届いたら、利用者がまだ操作していなければ `interrupted` から戻す。遅れて届いた `finish` も同じく受け取る。戻った後は `running` になるので、計算待ちだったワーカーは `waiting-job` を送り直す。
 
 ### 監査ログとレート制限
 
@@ -419,7 +423,7 @@ model: （利用するモデル。必須）
 workspaces:
   my-project:                    # projects.yaml の name
     default_repo: simulation
-    max_cost_usd_per_turn: 5
+    max_cost_usd_per_turn: 10
     max_minutes_per_turn: 60
     deny_read: []                # ルートからの相対パス
     allowed_domains: [pypi.org, files.pythonhosted.org]
@@ -559,7 +563,7 @@ WSL では、次の2つにも気をつける。
 
 ### 中止
 
-中止は、次の生存確認の応答で伝わる（最大30秒）。ワーカーは SDK のクライアントから中断し、ジョブがあればプロセスグループごと止める。PC がオフラインなら、画面に「PC が戻ったときに止まる」と示し、止まったことを確かめるまで `cancel_requested_at` だけを立てておく。
+中止は、次の生存確認の応答で伝わる（最大30秒）。ワーカーは SDK のクライアントから中断し、ジョブがあればプロセスグループごと止める。PC がオフラインなら、画面に「PC が戻ったときに止まる」と示し、止まったことを確かめるまで `cancel_requested_at` だけを立てておく。リースが切れると `interrupted` になり、もう一度中止を押すと `cancelled` で終わる。その後に PC が戻っても、生存確認の応答で止まるように伝える。中止と行き違いに結果が届いたときは、`cancelled` にし、結果はターンに残す。
 
 ---
 
@@ -608,7 +612,7 @@ Run の画面の操作は、`review` のとき次の3つを並べる。
 | PR | リポジトリ | 内容 | できるようになること |
 |---|---|---|---|
 | **0. 試作** | — | 上の確認。コードは本体に入れず、結果をこの文書に書く | 前提が正しいと分かる |
-| **1. 土台** | HC | マイグレーション、モデル、Web API、ワーカー用 API、スコープとプリセット、リース切れのジョブ、バックアップ、監査ログの間引き | `curl` で一連の流れを通せる |
+| **1. 土台**（実装済み） | HC | マイグレーション、モデル、Web API、ワーカー用 API、スコープとプリセット、リース切れのジョブ、バックアップ、監査ログの間引き | `curl` で一連の流れを通せる |
 | **2. ワーカー** | RD | `distiller work`。設計書、1つずつ実行、結果、図、フィードバックでの再開、中止、上限、`doctor`、`fetch`、タスクスケジューラへの登録。ロードマップの「常駐しない」と「独立した検証と探索」の節を直す | PC で実際に動く |
 | **3. 画面** | HC | 依頼、一覧、詳細、フィードバック、追試、完了、設定 | **HC だけで、指示・確認・フィードバック・追試ができる** |
 | **4. 質問** | 両方 | `defer` と回答の画面 | 途中で相談できる |
@@ -618,7 +622,7 @@ Run の画面の操作は、`review` のとき次の3つを並べる。
 RD は ResearchDistillator。
 
 - PR3 までで、最初の目的は満たせる。
-- PR1 のマイグレーションは、先に本番の DB に手で当てる。`note_attachments.run_id` は、ノートの保存のたびに読む表の列なので、**当てる前に新しい API を出すと、ノートの保存が失敗する。**
+- PR1 のマイグレーションは、先に本番の DB に手で当てる。新しい API は `note_attachments` を読むたびに `run_id` も読むので、**当てる前に出すと、画像の添付と表示が失敗する。**
 - 手元の計算が10分を超えるのが普通なら、PR5 を PR4 より先にする。
 
 ---
@@ -672,4 +676,5 @@ PR3 まで：
 - 実行する場所（2026-12-23）: WSL。Distiller が HC のプロジェクトに結び付けているフォルダと同じ場所。
 - ワーカーの起動（2026-12-23）: 常駐させる。5分ごとに起動して待ち行列を見る形にはしない。依頼がすぐ始まり、中止もすぐ伝わるため。
 - データの送信（2026-12-23）: 対象のプロジェクトの内容を、Anthropic の API に送ってよい。
+- 費用の上限（2026-12-23）: 1ターンの上限の目安を 5 ドルから 10 ドルに上げる。月の上限は、毎月のクレジット（100 ドル）に収まるよう 80 ドルのまま。
 - クレジットの準備（2026-12-23）: プランと Console の組織のリンクは済んでいる。
