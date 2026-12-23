@@ -53,7 +53,6 @@ _IGNORE_EXTRA = ConfigDict(extra="ignore")
 # Decimals go out as numbers, not as the strings Pydantic writes by default.
 Usd = Annotated[Decimal, PlainSerializer(float, return_type=float, when_used="json")]
 TurnBudget = Annotated[Usd, Field(gt=0, max_digits=8, decimal_places=2)]
-CommitId = Annotated[str, Field(pattern=r"^[0-9a-f]{40,64}$")]
 
 
 def _cut(limit: int) -> Callable[[Any], Any]:
@@ -91,6 +90,23 @@ def _storable(value: Any, depth: int = 0) -> Any:
     if isinstance(value, list):
         return [_storable(item, depth + 1) for item in value]
     return value
+
+
+def _commit_or_none(value: Any) -> Any:
+    """A full commit id, or None: a cut or made-up one would name nothing."""
+    if not isinstance(value, str):
+        return value
+    commit = value.strip().lower()
+    return commit if re.fullmatch(r"[0-9a-f]{40,64}", commit) else None
+
+
+def _session_or_none(value: Any) -> Any:
+    """A session id is only of use whole, so one that is too long is dropped."""
+    return None if isinstance(value, str) and len(value) > 100 else value
+
+
+ReportedCommit = Annotated[str | None, BeforeValidator(_commit_or_none)]
+ReportedSession = Annotated[str | None, BeforeValidator(_session_or_none)]
 
 
 class _WorkerReport(BaseModel):
@@ -530,8 +546,8 @@ class HeartbeatRequest(_LeasedReport):
     progress: Annotated[list[ProgressEntry], BeforeValidator(_last)] = Field(
         default_factory=list, description="What happened since the last heartbeat"
     )
-    session_id: str | None = Field(default=None, max_length=100)
-    base_commit: CommitId | None = None
+    session_id: ReportedSession = None
+    base_commit: ReportedCommit = None
     cost_usd: ReportedCost | None = Field(
         default=None, description="The turn's cost so far"
     )
@@ -621,9 +637,9 @@ class FinishRequest(_LeasedReport):
     error_message: Annotated[str | None, BeforeValidator(_cut(4000))] = None
     facts: dict[str, Any] | None = None
     cost_usd: ReportedCost | None = None
-    session_id: str | None = Field(default=None, max_length=100)
-    base_commit: CommitId | None = None
-    head_commit: CommitId | None = None
+    session_id: ReportedSession = None
+    base_commit: ReportedCommit = None
+    head_commit: ReportedCommit = None
 
     @model_validator(mode="after")
     def check_outcome(self) -> Self:

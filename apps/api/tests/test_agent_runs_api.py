@@ -766,7 +766,6 @@ def test_a_report_the_database_would_refuse_is_cleaned(worker: Worker, task: Tas
         {"outcome": "error", "error_code": "x", "result": RESULT},
         {"outcome": "interrupted"},
         {"outcome": "result", "result": RESULT, "cost_usd": -1},
-        {"outcome": "result", "result": RESULT, "head_commit": "main; rm -rf"},
     ],
 )
 def test_a_finish_that_does_not_fit_its_outcome(
@@ -774,6 +773,28 @@ def test_a_finish_that_does_not_fit_its_outcome(
 ):
     make_run(worker, task)
     assert worker.report(worker.claim(), "finish", **body).status_code == 422
+
+
+def test_a_malformed_id_does_not_cost_the_result(
+    session: Session, worker: Worker, task: Task
+):
+    run_id = make_run(worker, task)["id"]
+    claimed = worker.claim()
+    bad = {"session_id": "s" * 101, "base_commit": "abc1234"}
+    assert worker.report(claimed, "heartbeat", **bad).status_code == 200
+    status = worker.finish(
+        claimed,
+        outcome="result",
+        result=RESULT,
+        session_id="s" * 101,
+        base_commit=BASE_COMMIT.upper() + "\n",
+        head_commit="main; rm -rf",
+    )
+    assert status == "review"
+    run = session.exec(select(AgentRun)).one()
+    assert (run.session_id, run.head_commit) == (None, None)
+    assert run.base_commit == BASE_COMMIT
+    assert detail(run_id)["turns"][0]["result"]["summary"] == RESULT["summary"]
 
 
 # --- Workers and permissions ----------------------------------------------------
