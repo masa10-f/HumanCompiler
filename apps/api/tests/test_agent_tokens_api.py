@@ -286,6 +286,7 @@ def test_scopes_returns_presets_from_the_spec(session: Session):
         "proposing_agent",
         "working_agent_confirmed",
         "working_agent_unconfirmed",
+        "worker",
     ]
     assert presets["quick_task_hook"]["label"] == "Quick task hook"
     assert presets["quick_task_hook"]["scopes"] == ["quick_tasks:write"]
@@ -333,6 +334,9 @@ def test_scopes_returns_presets_from_the_spec(session: Session):
         "承認なしで実行する（強い権限）"
     )
     assert unconfirmed["scopes"] == [*confirmed["scopes"], "writes:unconfirmed"]
+    # Nothing but the worker API: a worker never reads notes or tasks.
+    assert presets["worker"]["label"] == "ワーカー"
+    assert presets["worker"]["scopes"] == ["runs:execute"]
     assert all(p["description"] for p in presets.values())
 
 

@@ -898,6 +898,7 @@ class AgentScope(StrEnum):
     LOGS_WRITE = "logs:write"
     ATTACHMENTS_WRITE = "attachments:write"
     WRITES_UNCONFIRMED = "writes:unconfirmed"
+    RUNS_EXECUTE = "runs:execute"
 
 
 # User-facing (Japanese) descriptions shown in the token settings UI.
@@ -930,6 +931,9 @@ AGENT_SCOPE_DESCRIPTIONS: dict[AgentScope, str] = {
     ),
     AgentScope.WRITES_UNCONFIRMED: (
         "中止・書き換え・移動・依存関係の削除を、承認なしで実行する（強い権限）"
+    ),
+    AgentScope.RUNS_EXECUTE: (
+        "依頼された実行（Agent Run）の受け取りと報告。PC で動かすワーカー専用"
     ),
 }
 
@@ -1006,6 +1010,15 @@ AGENT_TOKEN_PRESETS: tuple[AgentTokenPresetInfo, ...] = (
             "承認なしで実行する（強い権限）"
         ),
         scopes=[*_WORKING_AGENT_SCOPES, AgentScope.WRITES_UNCONFIRMED.value],
+    ),
+    AgentTokenPresetInfo(
+        key="worker",
+        label="ワーカー",
+        description=(
+            "PC で動かすワーカーが、依頼された実行を受け取り、結果を報告する。"
+            "ノートや Task は読めない（必要な内容は依頼に含まれる）"
+        ),
+        scopes=[AgentScope.RUNS_EXECUTE.value],
     ),
 )
 
@@ -1151,6 +1164,216 @@ class AgentProposal(SQLModel, table=True):  # type: ignore[call-arg]
     updated_at: datetime = SQLField(
         default_factory=lambda: datetime.now(UTC),
         sa_column=Column("updated_at", DateTime(timezone=True), nullable=False),
+    )
+
+
+class AgentRunStatus(StrEnum):
+    """Where an agent run is (``docs/design/agent-runs.md``)."""
+
+    QUEUED = "queued"
+    RUNNING = "running"
+    WAITING_JOB = "waiting_job"
+    NEEDS_INPUT = "needs_input"
+    REVIEW = "review"
+    FAILED = "failed"
+    INTERRUPTED = "interrupted"
+    DONE = "done"
+    CANCELLED = "cancelled"
+
+
+class AgentRunRelation(StrEnum):
+    """How a run repeats its parent: the same conditions, or changed ones."""
+
+    REPLICATION = "replication"
+    VARIATION = "variation"
+
+
+class AgentRunTurnKind(StrEnum):
+    """What the user did to start a turn."""
+
+    INITIAL = "initial"
+    FEEDBACK = "feedback"
+    ANSWER = "answer"
+    RESUME = "resume"
+
+
+class AgentRunOutcome(StrEnum):
+    """How a turn ended."""
+
+    RESULT = "result"
+    QUESTION = "question"
+    JOB_APPROVAL = "job_approval"
+    ERROR = "error"
+    INTERRUPTED = "interrupted"
+    CANCELLED = "cancelled"
+
+
+def _json_column(*, nullable: bool = False) -> Column[Any]:
+    """A JSONB column (JSON on SQLite). None is SQL NULL, not the JSON null."""
+    return Column(
+        JSON(none_as_null=True).with_variant(JSONB(none_as_null=True), "postgresql"),
+        nullable=nullable,
+    )
+
+
+class AgentWorker(SQLModel, table=True):  # type: ignore[call-arg]
+    """A program on one of the user's PCs that runs agent runs.
+
+    It is known by its name: a new token registering the same name takes the
+    row over once the old token is revoked. ``workspaces`` is what the worker
+    reported (see ``agent_run_models.WorkerWorkspace``)."""
+
+    __tablename__ = "agent_workers"
+    __table_args__ = (
+        UniqueConstraint("token_id", name="uq_agent_workers_token"),
+        UniqueConstraint("user_id", "name", name="uq_agent_workers_user_name"),
+    )
+
+    id: UUID = SQLField(default_factory=uuid4, primary_key=True)
+    user_id: UUID = SQLField(foreign_key="users.id", ondelete="CASCADE")
+    token_id: UUID | None = SQLField(
+        default=None, foreign_key="agent_tokens.id", ondelete="SET NULL"
+    )
+    name: str = SQLField(min_length=1, max_length=100)
+    version: str = SQLField(max_length=50)
+    workspaces: list[dict[str, Any]] = SQLField(
+        default_factory=list, sa_column=_json_column()
+    )
+    notice: str | None = SQLField(default=None, max_length=500)
+    last_seen_at: datetime | None = SQLField(
+        default=None, sa_column=Column("last_seen_at", DateTime(timezone=True))
+    )
+    created_at: datetime = SQLField(
+        default_factory=lambda: datetime.now(UTC),
+        sa_column=Column("created_at", DateTime(timezone=True), nullable=False),
+    )
+    updated_at: datetime = SQLField(
+        default_factory=lambda: datetime.now(UTC),
+        sa_column=Column("updated_at", DateTime(timezone=True), nullable=False),
+    )
+
+
+class AgentRun(SQLModel, table=True):  # type: ignore[call-arg]
+    """Work the user asked an agent to do on a worker.
+
+    Only ``agent_run_service`` changes ``status``, with the row locked. The
+    enum-like columns are plain TEXT holding the ``.value`` of the matching
+    ``AgentRun*`` enum. ``spec`` is never changed after creation."""
+
+    __tablename__ = "agent_runs"
+    __table_args__ = (
+        UniqueConstraint(
+            "user_id", "idempotency_key", name="uq_agent_runs_user_idempotency"
+        ),
+    )
+
+    id: UUID = SQLField(default_factory=uuid4, primary_key=True)
+    user_id: UUID = SQLField(foreign_key="users.id", ondelete="CASCADE")
+    worker_id: UUID = SQLField(foreign_key="agent_workers.id")
+    workspace: str = SQLField(max_length=100)
+    repo: str = SQLField(max_length=200)
+    task_id: UUID | None = SQLField(
+        default=None, foreign_key="tasks.id", ondelete="SET NULL", index=True
+    )
+    project_id: UUID | None = SQLField(default=None)
+    proposal_id: UUID | None = SQLField(
+        default=None, foreign_key="agent_proposals.id", ondelete="SET NULL"
+    )
+    parent_run_id: UUID | None = SQLField(
+        default=None, foreign_key="agent_runs.id", ondelete="SET NULL", index=True
+    )
+    relation: str | None = SQLField(
+        default=None, sa_column=Column("relation", Text(), nullable=True)
+    )
+    parent_result_shared: bool | None = SQLField(default=None)
+    title: str = SQLField(min_length=1, max_length=200)
+    spec: dict[str, Any] = SQLField(sa_column=_json_column())
+    status: str = SQLField(
+        default=AgentRunStatus.QUEUED.value,
+        sa_column=Column("status", Text(), nullable=False),
+    )
+    idempotency_key: str | None = SQLField(default=None, max_length=200)
+    max_cost_usd: Decimal = SQLField(max_digits=8, decimal_places=2)
+    base_commit: str | None = SQLField(default=None, max_length=64)
+    head_commit: str | None = SQLField(default=None, max_length=64)
+    branch: str | None = SQLField(default=None, max_length=200)
+    session_id: str | None = SQLField(default=None, max_length=100)
+    lease_id: UUID | None = SQLField(default=None)
+    lease_expires_at: datetime | None = SQLField(
+        default=None, sa_column=Column("lease_expires_at", DateTime(timezone=True))
+    )
+    cancel_requested_at: datetime | None = SQLField(
+        default=None, sa_column=Column("cancel_requested_at", DateTime(timezone=True))
+    )
+    progress: list[dict[str, Any]] = SQLField(
+        default_factory=list, sa_column=_json_column()
+    )
+    total_cost_usd: Decimal = SQLField(
+        default=Decimal(0), max_digits=10, decimal_places=4
+    )
+    closed_at: datetime | None = SQLField(
+        default=None, sa_column=Column("closed_at", DateTime(timezone=True))
+    )
+    created_at: datetime = SQLField(
+        default_factory=lambda: datetime.now(UTC),
+        sa_column=Column("created_at", DateTime(timezone=True), nullable=False),
+    )
+    updated_at: datetime = SQLField(
+        default_factory=lambda: datetime.now(UTC),
+        sa_column=Column("updated_at", DateTime(timezone=True), nullable=False),
+    )
+
+
+class AgentRunTurn(SQLModel, table=True):  # type: ignore[call-arg]
+    """One exchange of a run: what the user asked and what came back.
+
+    ``result`` is what the agent wrote and ``facts`` what the worker measured;
+    they are kept apart because the first is only the agent's word."""
+
+    __tablename__ = "agent_run_turns"
+    __table_args__ = (
+        UniqueConstraint("run_id", "seq", name="uq_agent_run_turns_run_seq"),
+    )
+
+    id: UUID = SQLField(default_factory=uuid4, primary_key=True)
+    run_id: UUID = SQLField(foreign_key="agent_runs.id", ondelete="CASCADE")
+    user_id: UUID = SQLField(foreign_key="users.id", ondelete="CASCADE", index=True)
+    seq: int
+    kind: str = SQLField(sa_column=Column("kind", Text(), nullable=False))
+    message: str = SQLField(
+        default="", sa_column=Column("message", Text(), nullable=False)
+    )
+    answer: dict[str, Any] | None = SQLField(
+        default=None, sa_column=_json_column(nullable=True)
+    )
+    outcome: str | None = SQLField(
+        default=None, sa_column=Column("outcome", Text(), nullable=True)
+    )
+    question: dict[str, Any] | None = SQLField(
+        default=None, sa_column=_json_column(nullable=True)
+    )
+    result: dict[str, Any] | None = SQLField(
+        default=None, sa_column=_json_column(nullable=True)
+    )
+    facts: dict[str, Any] | None = SQLField(
+        default=None, sa_column=_json_column(nullable=True)
+    )
+    error_code: str | None = SQLField(
+        default=None, sa_column=Column("error_code", Text(), nullable=True)
+    )
+    error_message: str | None = SQLField(
+        default=None, sa_column=Column("error_message", Text(), nullable=True)
+    )
+    cost_usd: Decimal | None = SQLField(default=None, max_digits=10, decimal_places=4)
+    started_at: datetime | None = SQLField(
+        default=None, sa_column=Column("started_at", DateTime(timezone=True))
+    )
+    finished_at: datetime | None = SQLField(
+        default=None, sa_column=Column("finished_at", DateTime(timezone=True))
+    )
+    created_at: datetime = SQLField(
+        default_factory=lambda: datetime.now(UTC),
+        sa_column=Column("created_at", DateTime(timezone=True), nullable=False),
     )
 
 
@@ -3149,7 +3372,8 @@ class NoteAttachment(SQLModel, table=True):  # type: ignore[call-arg]
     ``detached_at`` is the time since which it has not: set at upload, cleared
     by the note write that adds the reference (``_sync_note_attachments``).
     ``note_id`` becomes NULL when the note is deleted, so the cleanup job can
-    still delete the files."""
+    still delete the files. A figure of an agent run has ``run_id`` and no note
+    until the user puts the run's result in one; it is kept with the run."""
 
     __tablename__ = "note_attachments"
 
@@ -3157,6 +3381,9 @@ class NoteAttachment(SQLModel, table=True):  # type: ignore[call-arg]
     user_id: UUID = SQLField(foreign_key="users.id", ondelete="CASCADE", index=True)
     note_id: UUID | None = SQLField(
         default=None, foreign_key="context_notes.id", ondelete="SET NULL", index=True
+    )
+    run_id: UUID | None = SQLField(
+        default=None, foreign_key="agent_runs.id", ondelete="SET NULL", index=True
     )
     bucket: str = SQLField(max_length=100)
     object_key: str = SQLField(max_length=500)

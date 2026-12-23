@@ -24,6 +24,9 @@ Life of an attachment:
    has been detached for ``DETACH_GRACE``, or whose note is gone. The grace
    period keeps the image through an undo, a save from a stale browser tab,
    and the time between ``humancompiler attach`` and pasting the reference.
+
+A figure of an agent run (``create_run_figure``) belongs to the run and has no
+note until the user puts the run's result in one. It is kept with the run.
 """
 
 import logging
@@ -39,6 +42,7 @@ from humancompiler_api import proposal_service
 from humancompiler_api.attachment_images import (
     ImageRejected,
     ImageTooLarge,
+    ProcessedImage,
     process_upload,
 )
 from humancompiler_api.attachment_storage import (
@@ -147,6 +151,87 @@ def attachment_usage(session: Session, user_id: UUID) -> AttachmentUsageResponse
     )
 
 
+def _require_caption(caption: str) -> None:
+    if not caption:
+        raise _unprocessable(
+            "caption is required: say what the image shows, for readers who "
+            "cannot see it"
+        )
+
+
+def _process(data: bytes) -> ProcessedImage:
+    try:
+        return process_upload(data)
+    except ImageTooLarge as error:
+        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, str(error)) from None
+    except ImageRejected as error:
+        raise _unprocessable(str(error)) from None
+
+
+def _lock_user(session: Session, user_id: UUID) -> None:
+    """Make the user's uploads run one after the other.
+
+    The checks an upload makes then still hold when its row is inserted: two
+    uploads at the same moment cannot both take the last of the quota.
+    FOR NO KEY UPDATE, so inserts that reference the user do not wait."""
+    session.exec(
+        select(col(User.id)).where(User.id == user_id).with_for_update(key_share=True)
+    ).first()
+
+
+def _store(
+    session: Session,
+    storage: AttachmentStorage,
+    user_id: UUID,
+    image: ProcessedImage,
+    caption: str,
+    source: AttachmentSource | None,
+    stored_keys: list[str],
+    *,
+    note_id: UUID | None = None,
+    run_id: UUID | None = None,
+) -> NoteAttachment:
+    """Check the quota, store the files and return the new, detached row.
+
+    The row is not added to the session. Each stored key is added to
+    ``stored_keys`` for the caller to delete if it cannot save the row."""
+    used, _ = _used_bytes(session, user_id)
+    new_bytes = len(image.preview) + len(image.thumb)
+    if used + new_bytes > settings.attachment_user_quota_bytes:
+        raise _unprocessable(
+            "The storage for attached images is full "
+            f"({settings.attachment_user_quota_bytes // (1024 * 1024)} MB). "
+            "Remove images from notes; they are deleted 7 days later"
+        )
+
+    attachment_id = uuid4()
+    prefix = f"{user_id}/{attachment_id}"
+    attachment = NoteAttachment(
+        id=attachment_id,
+        user_id=user_id,
+        note_id=note_id,
+        run_id=run_id,
+        bucket=storage.bucket,
+        object_key=f"{prefix}/preview.webp",
+        thumb_object_key=f"{prefix}/thumb.webp",
+        byte_size=len(image.preview),
+        thumb_byte_size=len(image.thumb),
+        width=image.width,
+        height=image.height,
+        sha256=image.sha256,
+        caption=caption,
+        source=(source.model_dump(exclude_none=True) or None) if source else None,
+        detached_at=datetime.now(UTC),
+    )
+    for key, body in (
+        (attachment.object_key, image.preview),
+        (attachment.thumb_object_key, image.thumb),
+    ):
+        storage.put(key, body, WEBP_CONTENT_TYPE)
+        stored_keys.append(key)
+    return attachment
+
+
 def create_attachment(
     session: Session,
     storage: AttachmentStorage,
@@ -172,29 +257,13 @@ def create_attachment(
     caption, for an item with too many images and for a full quota; 503 when
     the object store fails."""
     caption = normalize_caption(caption)
-    if require_caption and not caption:
-        raise _unprocessable(
-            "caption is required: say what the image shows, for readers who "
-            "cannot see it"
-        )
-    try:
-        image = process_upload(data)
-    except ImageTooLarge as error:
-        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, str(error)) from None
-    except ImageRejected as error:
-        raise _unprocessable(str(error)) from None
+    if require_caption:
+        _require_caption(caption)
+    image = _process(data)
 
     stored_keys: list[str] = []
     try:
-        # Locking the user's row makes that user's uploads run one after the
-        # other, so the checks below still hold when the row is inserted: two
-        # uploads at the same moment cannot both take the last of the quota.
-        # FOR NO KEY UPDATE, so inserts that reference the user do not wait.
-        session.exec(
-            select(col(User.id))
-            .where(User.id == user_id)
-            .with_for_update(key_share=True)
-        ).first()
+        _lock_user(session, user_id)
         note = proposal_service.lock_note(session, target)
         if note is None:
             note = proposal_service.create_note(session, user_id, target)
@@ -253,39 +322,79 @@ def create_attachment(
                 f"The note already has {settings.attachment_max_per_note} images, "
                 "the most one note can show"
             )
-        used, _ = _used_bytes(session, user_id)
-        new_bytes = len(image.preview) + len(image.thumb)
-        if used + new_bytes > settings.attachment_user_quota_bytes:
-            raise _unprocessable(
-                "The storage for attached images is full "
-                f"({settings.attachment_user_quota_bytes // (1024 * 1024)} MB). "
-                "Remove images from notes; they are deleted 7 days later"
-            )
-
-        attachment_id = uuid4()
-        prefix = f"{user_id}/{attachment_id}"
-        attachment = NoteAttachment(
-            id=attachment_id,
-            user_id=user_id,
+        attachment = _store(
+            session,
+            storage,
+            user_id,
+            image,
+            caption,
+            source,
+            stored_keys,
             note_id=note.id,
-            bucket=storage.bucket,
-            object_key=f"{prefix}/preview.webp",
-            thumb_object_key=f"{prefix}/thumb.webp",
-            byte_size=len(image.preview),
-            thumb_byte_size=len(image.thumb),
-            width=image.width,
-            height=image.height,
-            sha256=image.sha256,
-            caption=caption,
-            source=(source.model_dump(exclude_none=True) or None) if source else None,
-            detached_at=datetime.now(UTC),
         )
-        for key, body in (
-            (attachment.object_key, image.preview),
-            (attachment.thumb_object_key, image.thumb),
-        ):
-            storage.put(key, body, WEBP_CONTENT_TYPE)
-            stored_keys.append(key)
+        session.add(attachment)
+        session.commit()
+    except AttachmentStorageError as error:
+        session.rollback()
+        _delete_quietly(storage, stored_keys)
+        raise storage_unavailable(error) from None
+    except Exception:
+        session.rollback()
+        _delete_quietly(storage, stored_keys)
+        raise
+    session.refresh(attachment)
+    return attachment, False
+
+
+def create_run_figure(
+    session: Session,
+    storage: AttachmentStorage,
+    user_id: UUID,
+    run_id: UUID,
+    data: bytes,
+    caption: str,
+    source: AttachmentSource | None,
+) -> tuple[NoteAttachment, bool]:
+    """Store a figure of an agent run, which must be the user's.
+
+    No note is made or changed: the figure belongs to the run alone until the
+    user puts the result in a note. Returns the figure and whether the run
+    already had the same image, which then takes the new caption. The limits
+    and errors are those of ``create_attachment``."""
+    caption = normalize_caption(caption)
+    _require_caption(caption)
+    image = _process(data)
+
+    stored_keys: list[str] = []
+    try:
+        _lock_user(session, user_id)
+        figures = session.exec(
+            select(NoteAttachment).where(
+                NoteAttachment.run_id == run_id, NoteAttachment.user_id == user_id
+            )
+        ).all()
+        existing = next((row for row in figures if row.sha256 == image.sha256), None)
+        if existing is not None:
+            existing.caption = caption
+            session.add(existing)
+            session.commit()
+            session.refresh(existing)
+            return existing, True
+        if len(figures) >= settings.attachment_max_per_note:
+            raise _unprocessable(
+                f"The run already has {settings.attachment_max_per_note} images, "
+                "the most one run can have"
+            )
+        attachment = _store(
+            session,
+            storage,
+            user_id,
+            image,
+            caption,
+            source,
+            stored_keys,
+            run_id=run_id,
+        )
         session.add(attachment)
         session.commit()
     except AttachmentStorageError as error:
@@ -429,9 +538,11 @@ def _named_in_weekly_note(session: Session, attachment: NoteAttachment) -> bool:
 
 def _sweepable(storage: AttachmentStorage, now: datetime) -> ColumnElement[bool]:
     """Attachments the cleanup may delete: the note is gone, or the grace
-    period since the note last referred to them has passed."""
+    period since the note last referred to them has passed. A figure of an
+    agent run is kept for as long as the run exists, in a note or not."""
     return and_(
         NoteAttachment.bucket == storage.bucket,
+        col(NoteAttachment.run_id).is_(None),
         col(NoteAttachment.note_id).is_(None)
         | (col(NoteAttachment.detached_at) < now - DETACH_GRACE),
     )
