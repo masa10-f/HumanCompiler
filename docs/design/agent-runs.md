@@ -24,8 +24,8 @@
 | 用語 | 意味 |
 |---|---|
 | ワーカー | 利用者の PC に常駐するプログラム。HC から依頼を取り、エージェントを動かす |
-| ワークスペース | ワーカーの設定に登録した、作業してよいリポジトリ。HC からは名前（`key`）だけを選ぶ |
-| Run | 1つの依頼。1つのブランチ、1つの worktree、1つのエージェントのセッションを持つ |
+| ワークスペース | 作業してよいプロジェクトのフォルダ。Distiller の `projects.yaml` の1件に当たる。HC のプロジェクトから自動で決まる |
+| Run | 1つの依頼。1つのリポジトリ、1つのブランチ、1つの作業コピー、1つのエージェントのセッションを持つ |
 | ターン | Run の中の1往復。最初の依頼、フィードバック、質問への回答が、それぞれ1ターンになる |
 | ジョブ | エージェントのターンより長く動く計算（数時間のシミュレーションなど） |
 
@@ -37,7 +37,9 @@ HC の画面にある「Runner」は、人の作業タイマーを指す。混�
 |---|---|
 | 全体の方式 | HC に実行の待ち行列を持ち、PC のワーカーが外向きの HTTPS で取りに来る。PC には外から接続しない |
 | 課金（ユーザーの決定、2026-12-23） | Claude は API で動かし、プランに毎月付く API クレジットを使う |
-| エージェントの動かし方 | **Claude Agent SDK（TypeScript）** を、Claude Console の API キーで動かす |
+| 実行する場所（ユーザーの決定、2026-12-23） | WSL。Distiller の `projects.yaml` で HC のプロジェクトに結び付けたフォルダと同じ場所 |
+| ワーカーの置き場所 | ResearchDistillator（`distiller work`）。「ローカル基盤は ResearchDistillator に入れる」という既存の決定に従う |
+| エージェントの動かし方 | **Claude Agent SDK（Python）** を、Claude Console の API キーで動かす |
 | 指示できる人 | HC にログインした本人だけ。エージェントトークンでは、依頼もフィードバックも作れない |
 | 作業してよい場所 | PC 側の設定だけで決める。HC からパスやコマンドは指定できない |
 | 結果のノートへの反映 | 利用者が「完了」にしたときだけ。確認前の結果はノートに書かない |
@@ -69,7 +71,7 @@ HC の画面にある「Runner」は、人の作業タイマーを指す。混�
 
 そのため、ワーカーは次のようにする。
 
-- `ANTHROPIC_API_KEY` が無ければ起動しない。黙ってプランの利用枠を使うのを防ぐため。
+- `anthropic_api_key`（下の「設定」）が無ければ起動しない。黙ってプランの利用枠を使うのを防ぐため。
 - 専用の `CLAUDE_CONFIG_DIR` を使う。普段の Claude Code のログインや設定を読まない。
 - API キーは HC に送らない。HC の画面にも入力欄を作らない。
 
@@ -77,7 +79,7 @@ HC の画面にある「Runner」は、人の作業タイマーを指す。混�
 
 | 方式 | クレジット | 良い点 | 問題 |
 |---|---|---|---|
-| **Agent SDK をワーカーに組み込む（採用）** | 対象 | セッションの再開、質問での中断、型のある結果、費用の上限を、SDK の機能で扱える | ネイティブのバイナリが大きい（linux-x64 で展開後 約 326 MB） |
+| **Agent SDK をワーカーに組み込む（採用）** | 対象 | セッションの再開、質問での中断、型のある結果、費用の上限を、SDK の機能で扱える | 同梱のバイナリが大きい（Linux で展開後 約 310 MB） |
 | `claude -p` を子プロセスで動かす | API キーなら対象 | 仕組みが単純 | 同じことを、フラグと JSON の解析で自作することになる。対象かどうかの説明が文書によって違う |
 | Managed Agents の self-hosted 環境 | 対象 | エージェントのループを Anthropic が動かす。PC では道具だけを動かす | ベータ版。実行時間にも課金される。セッションの記録が Anthropic 側に残る。HC かワーカーが、組織の API でセッションを管理する必要がある |
 
@@ -93,7 +95,7 @@ Managed Agents は、常駐の管理を減らしたくなったときの候補�
 | Anthropic API | 指示の文、エージェントが**読んだファイルの中身とコマンドの出力** |
 | HC | 指示の文、結果の要約と数値、図の縮小版、変更の統計、費用、短い進捗 |
 
-外部に出せないデータは、エージェントが読める場所に置かない。ワークスペースの `denyRead` で個別に塞ぐこともできるが、出せないデータのあるリポジトリは登録しないのが確実。
+外部に出せないデータは、エージェントが読める場所に置かない。ワークスペースの `deny_read` で個別に塞ぐこともできるが、出せないデータのあるプロジェクトは登録しないのが確実。
 
 ---
 
@@ -107,20 +109,27 @@ HC API（Fly）── agent_workers / agent_runs / agent_run_turns
   ▲
   │ 確保・生存確認・結果（外向き HTTPS のみ、スコープ runs:execute）
   │
-humancompiler-worker（利用者の PC に常駐）
+distiller work（WSL に常駐。ResearchDistillator）
+  ├ projects.yaml から、HC のプロジェクトとフォルダを対応づける
   ├ 待ち行列の確認、リース、費用の上限、結果の再送
-  ├ git worktree の作成と commit
+  ├ 作業コピー（git clone）の作成と commit
   ├ Claude Agent SDK ──▶ Anthropic API（Console の API キー）
   └ ジョブ（長い計算）の起動と監視
 ```
 
-### ワーカーを CLI と別のパッケージにする
+### ワーカーを ResearchDistillator に置く
 
-`packages/worker`（npm 名の候補は `humancompiler-worker`）を新しく作り、`humancompiler` CLI には入れない。
+最初の案では、このリポジトリに TypeScript の `packages/worker` を作るとしていた。次の理由で変えた。
 
-- CLI はエージェントが `npx` で何度も呼ぶ。約 326 MB の依存を足すと、`roadmap` や `context` を使うだけの環境でもダウンロードが起きる。
-- API クライアント（`packages/cli/src/api.ts`）の、URL の検査、リダイレクトを辿らないこと、エラーの文は同じ規則にする。共有の仕方（小さい共有パッケージにするか）は実装者が決める。
-- npm で公開するときは、CLI と同じく、案内を出す前に名前を確保する。
+- ResearchDistillator では、「ローカル基盤は ResearchDistillator に入れる」と決めてあり、「タスクを Codex や Claude Code に流す」機能をそこに置く予定になっている。
+- 対応表（`projects.yaml`）、HC の API クライアント、秘密の値の読み方、費用の記録、Windows のタスクスケジューラへの登録が、すでにそろっている。
+- 別に作ると、同じフォルダの対応表を2か所で直すことになる。
+
+HC 側に作るのは API と画面だけになる。ワーカーの細かい設計は、着手時に ResearchDistillator に設計書を作り、この文書はその前提（API の契約と、守ること）を決める。
+
+ResearchDistillator の原則「HumanCompiler からエージェントへ依頼を送る経路は作らない」とも合う。HC は待ち行列に置くだけで、取りに行くのはいつもローカル側だからである。
+
+ただし、「常駐しない」という決定とは合わない。その決定は、1日1回の実行と、使うときに開く画面についてのものだった。HC から指示してすぐ動かすには、待ち続けるプロセスが要る。**ここだけは新しい決定になる。**
 
 ---
 
@@ -148,7 +157,7 @@ queued ─▶ running ─┬▶ review ─┬▶ done
 ```
 
 - `done` と `cancelled` 以外のどの状態からも、`cancelled` にできる。
-- `done` からは戻さない。続きをしたいときは、その Run を親にした新しい Run を作る。完了の後は、worktree が片付いていることがあるため。
+- `done` からは戻さない。続きをしたいときは、その Run を親にした新しい Run を作る。完了の後は、作業コピーが片付いていることがあるため。
 - 状態を変える操作は、どれも Run の行を `SELECT … FOR UPDATE` で押さえ、今の状態が合わなければ 409 にする。二重クリックや2つのタブで、ターンが2つできないようにするため。
 
 ---
@@ -161,7 +170,7 @@ queued ─▶ running ─┬▶ review ─┬▶ done
 |---|---|---|---|
 | 作られるもの | 同じ Run の次のターン | 新しい Run（`replication`） | 新しい Run（`variation`） |
 | エージェントの記憶 | 引き継ぐ | **引き継がない** | 引き継がない |
-| コードの出発点 | 今の worktree | 親が**始めた**ときの commit | 親が終わったときの commit（始めたときの commit も選べる） |
+| コードの出発点 | 今の作業コピー | 親が**始めた**ときの commit | 親が終わったときの commit（始めたときの commit も選べる） |
 | 指示 | 直してほしいこと | 親の仕様のまま。追加の指示も書ける | 親の仕様を複製し、変えたところを編集する |
 | 親の結論 | 知っている | **渡さない** | 渡すかどうかを選ぶ。既定は渡さない |
 | 使いどころ | 「図の軸を対数に」「もう1点足して」 | 結果が偶然や実装の誤りでないかを確かめる | パラメータを変えて傾向を見る |
@@ -185,9 +194,9 @@ queued ─▶ running ─┬▶ review ─┬▶ done
 | `id` | UUID PK | |
 | `user_id` | UUID NOT NULL | |
 | `token_id` | UUID NULL UNIQUE | `agent_tokens.id`、ON DELETE SET NULL。1つのトークンは1台のワーカーに対応する |
-| `name` | VARCHAR(100) NOT NULL | `UNIQUE (user_id, name)`。例：`lab-pc` |
+| `name` | VARCHAR(100) NOT NULL | `UNIQUE (user_id, name)`。PC の名前。ミニPC に移したときや、複数の PC で動かすときの見分けに使う |
 | `version` | VARCHAR(50) NOT NULL | ワーカーの版 |
-| `workspaces` | JSONB NOT NULL | 選べるワークスペース。`key`、`label`、`description`、費用と時間の上限、ジョブの可否。**パスは含めない** |
+| `workspaces` | JSONB NOT NULL | 選べるワークスペース。`key`（`projects.yaml` の `name`）、`project_id`（HC のプロジェクト）、`repos`（ルートからの相対名）、既定のリポジトリ、費用と時間の上限、ジョブの可否。**絶対パスは含めない** |
 | `last_seen_at` | TIMESTAMPTZ | 60秒以上空いたら、画面でオフラインと示す |
 | `created_at` / `updated_at` | TIMESTAMPTZ NOT NULL | |
 
@@ -201,6 +210,7 @@ queued ─▶ running ─┬▶ review ─┬▶ done
 | `user_id` | UUID NOT NULL | |
 | `worker_id` | UUID NOT NULL | `agent_workers.id`、ON DELETE RESTRICT |
 | `workspace` | VARCHAR(100) NOT NULL | ワークスペースの `key` |
+| `repo` | VARCHAR(200) NOT NULL | 書き換えてよいリポジトリ。ルートからの相対名（例：`simulation`） |
 | `task_id` | UUID NULL | `tasks.id`、ON DELETE SET NULL |
 | `project_id` | UUID NULL | 絞り込み用。外部キーなし（`agent_proposals` と同じ） |
 | `proposal_id` | UUID NULL | もとになった `experiment` の提案。ON DELETE SET NULL |
@@ -279,7 +289,7 @@ queued ─▶ running ─┬▶ review ─┬▶ done
 
 **エージェントが書いたことと、ワーカーが測ったことを、別に保存して別に見せる。** エージェントが「テストは通った」と書いても、それは自己申告だから。
 
-`result`（エージェントが書く。SDK の `outputFormat` に JSON Schema を渡して形をそろえる）：
+`result`（エージェントが書く。SDK の `output_format` に JSON Schema を渡して形をそろえる）：
 
 | 項目 | 内容 |
 |---|---|
@@ -287,7 +297,7 @@ queued ─▶ running ─┬▶ review ─┬▶ done
 | `verdict` | `supports` / `refutes` / `inconclusive` / `not_applicable` |
 | `verdict_reason` | `supports_if` / `refutes_if` のどれに、どう当てはまるか |
 | `metrics[]` | `name`、`value`、`unit?`、`uncertainty?`、`condition?` |
-| `figures[]` | worktree の中の相対パスとキャプション（必須） |
+| `figures[]` | 作業コピーか成果物の置き場の中の相対パスとキャプション（必須） |
 | `artifacts[]` | 残したファイルのパスと説明 |
 | `reproduce[]` | 同じ結果を出すコマンド |
 | `caveats[]` | 確かめていないこと、結果を疑うべき点 |
@@ -302,13 +312,15 @@ queued ─▶ running ─┬▶ review ─┬▶ done
 - ジョブの終了コードと実行時間
 - ワーカー、SDK、OS の版
 
-結果に書かれたファイルが無ければ、画面で警告する。図は、worktree か成果物の置き場の中の実体であることを、シンボリックリンクを解いてから確かめる。外のファイルは送らない。
+結果に書かれたファイルが無ければ、画面で警告する。図は、作業コピーか成果物の置き場の中の実体であることを、シンボリックリンクを解いてから確かめる。外のファイルは送らない。
 
 ### ノートへの反映
 
 「完了」にすると、HC がタスクの**ログのノート**に次を追記する。タスクが無ければ、プロジェクトのログに書く。
 
 - 題、判定、要約、数値の表、選んだ図、commit、Run の画面へのリンク
+
+Distiller は HC のログのノートを毎晩読むので、完了にした結果は、次の夜の蒸留の材料になる。確認していない結果は材料にならない。
 
 追記の文は、送る前に直せる。書かない選択もできる。`agent_changes` には、利用者の操作として残す。
 
@@ -335,7 +347,7 @@ queued ─▶ running ─┬▶ review ─┬▶ done
 
 - 追試は `POST /api/agent-runs` に `parent_run_id` と `relation` を付けて作る。
 - 作成は `Idempotency-Key` を受け取り、通信のやり直しで2件にならないようにする。
-- `POST /api/proposals/{id}/accept` に、任意の `run`（ワーカー、ワークスペース、費用の上限）を足す。`experiment` だけで使え、承認と Run の作成を1つのトランザクションで行う。付けなければ、今までどおり記録だけになる。
+- `POST /api/proposals/{id}/accept` に、任意の `run`（ワーカー、ワークスペース、リポジトリ、費用の上限）を足す。`task` と `experiment` で使え、承認と Run の作成を1つのトランザクションで行う。Distiller は数値実験も `task` として送っていて（R3 の設計）、`experiment` だけに付けても使う場面がないため。Distiller の Task のノートは、それだけで作業を始められるプロンプトになっているので、そのまま `context` に入る。付けなければ、今までどおり記録だけになる。
 
 ### ワーカー用 API（`/api/agent/v1/worker`、スコープ `runs:execute`）
 
@@ -374,75 +386,96 @@ queued ─▶ running ─┬▶ review ─┬▶ done
 
 ## ワーカー
 
+### 作業する場所
+
+Distiller の `projects.yaml` を、そのまま対応表として使う。
+
+- `projects.yaml` の1件は、`name`、`root`（WSL のフォルダ）、`humancompiler_project_id` を持つ。
+- `root` は1つのリポジトリとは限らない。複数のリポジトリや、Git 管理外のノートと実験結果が並んでいることがある。
+- タスクのプロジェクトから、ワークスペースが自動で決まる。`humancompiler_project_id` が無いプロジェクトは選べない。画面には、対応が無い理由を出す。
+- 1つのフォルダに複数のリポジトリがあるので、**1つの Run が書き換えるリポジトリは1つ**にする。リポジトリの見つけ方は、Distiller の `discover_repos` と同じにする。1個だけなら自動で決め、複数なら既定を選んだ状態で画面に出す。
+- 元のフォルダ全体は、**読み取り専用**でエージェントに見せる。ほかのリポジトリ、Git 管理外のノート、過去の実験結果を参照できるようにするため。
+
+### 元のフォルダに書かない
+
+`git worktree` は使わず、`git clone --no-hardlinks` で作業コピーを作る。
+
+- worktree のブランチは、元のリポジトリの中にできる。Distiller は毎晩、**ローカルのすべてのブランチの commit を読む**（`git rev-list --branches`）。そのため、確認していない結果が台帳に入り、次の蒸留の材料になってしまう。
+- clone なら、エージェントが Git のデータを壊しても、元のリポジトリには影響しない。
+- サブモジュールがあるリポジトリでは、元のフォルダにあるサブモジュールから複製する。
+
+確認が済んだ変更は、`distiller work fetch <Run>` で、元のリポジトリに `hc/run-…` のブランチとして取り込む。作業ツリーと今のブランチは変えない。自動では取り込まない。
+
+置き場所は `~/.local/share/research-distiller/work/<run_id>/` とし、中を `repo/`（作業コピー）、`git/`（Git のデータ。`--separate-git-dir` で分ける）、`artifacts/`（大きい成果物）、`outbox/`（未送信の結果）に分ける。
+
 ### 設定
 
-`~/.config/humancompiler-worker/config.json`（所有者だけが読み書きできなければ起動しない）。
+`~/.config/research-distiller/worker.yaml`。
 
-```json
-{
-  "name": "lab-pc",
-  "maxConcurrentRuns": 1,
-  "monthlyBudgetUsd": 80,
-  "workspaces": {
-    "qec-sim": {
-      "label": "誤り訂正シミュレーション",
-      "repo": "/home/hc-worker/src/qec-sim",
-      "baseBranch": "main",
-      "readOnlyDirs": ["/data/qec"],
-      "denyRead": ["/data/qec/private"],
-      "allowedDomains": ["pypi.org", "files.pythonhosted.org"],
-      "model": "（利用するモデル。必須）",
-      "maxCostUsdPerTurn": 5,
-      "maxMinutesPerTurn": 60,
-      "push": false,
-      "jobs": { "enabled": false, "approval": "always", "maxHours": 24 }
-    }
-  }
-}
+```yaml
+monthly_budget_usd: 80
+model: （利用するモデル。必須）
+workspaces:
+  my-project:                    # projects.yaml の name
+    default_repo: simulation
+    max_cost_usd_per_turn: 5
+    max_minutes_per_turn: 60
+    deny_read: []                # ルートからの相対パス
+    allowed_domains: [pypi.org, files.pythonhosted.org]
+    jobs: {enabled: false, approval: always, max_hours: 24}
 ```
 
-- 秘密の値は設定ファイルに書かず、環境変数 `HUMANCOMPILER_WORKER_TOKEN` と `ANTHROPIC_API_KEY` から読む。systemd なら、権限 0600 の `EnvironmentFile` に置く。
-- HC には、`repo` などのパスを送らない。
+- `projects.yaml` にはキーを足さない。知らないキーがあるプロジェクトは夜の実行から外れるので、`distiller` を入れ直す前にキーを書くと、そのプロジェクトの蒸留が止まるため。
+- `worker.yaml` に書いたプロジェクトだけを対象にする。
+- 秘密の値は、既存と同じ決まり（権限 600 のファイル）で置く。`humancompiler_worker_token`（`runs:execute` だけ）と `anthropic_api_key`。今の `humancompiler_token` とは分ける。
+- HC に送るのは、`name`、`project_id`、リポジトリの相対名、上限だけ。絶対パスは送らない。
 
-### コマンド
+### コマンドと起動
 
 | コマンド | 内容 |
 |---|---|
-| `humancompiler-worker run` | 常駐する。二重に起動しないようロックを取る |
-| `humancompiler-worker doctor` | キー、トークン、サンドボックス、git、GPU の見え方を確かめる |
-| `humancompiler-worker clean` | 終わった Run の worktree を消す（ブランチは残す） |
+| `distiller work` | 待ち続ける。二重に起動しないようロックを取る |
+| `distiller work doctor` | キー、トークン、サンドボックス、対応表、GPU の見え方を確かめる |
+| `distiller work fetch <Run>` | 変更を、元のリポジトリにブランチとして取り込む |
+| `distiller work clean` | 終わった Run の作業コピーを消す。取り込んでいない変更があれば確認する |
 
-最初は Linux と WSL2 を対象にし、systemd のユーザーサービスの例を付ける。
+- Agent SDK は約 310 MB あるので、`uv tool install '.[worker]'` の extra にする。夜の実行だけの PC には入れない。
+- 夜の実行と同じく、systemd ではなく **Windows のタスクスケジューラ**に登録する。きっかけはログオン時と、その後5分ごと。動いていれば新しく起動しない設定（`IgnoreNew`）にし、実行時間の上限は外す。落ちても5分以内に戻る。
+- `wsl.exe` がつながっている間は WSL が動き続ける。Windows のスリープ中は止まるので、「リース」の決まりで扱う。
+- ロックは夜の実行（`run.lock`）と分ける。同じロックにすると、長い Run の間は 03:00 の実行が飛ばされる。
+- 記録は `state.db` に入れず、`work.db` に分ける。`distiller` を入れ直すとスキーマが進み、動き続けている古いワーカーと合わなくなるため。入れ直した後は、ワーカーの再起動が要る。
 
 ### 1ターンの流れ
 
-1. 確保の応答にある仕様を検証する。ワークスペースが設定に無ければ `failed`（`workspace_not_found`）。
-2. 最初のターンなら、`baseBranch` か指定の commit から worktree を作る。場所は `~/.local/state/humancompiler-worker/runs/<run_id>/repo`。元の作業ツリーには触らない。未 commit の変更は引き継がず、あったことを `facts` に残す。
+1. 確保の応答にある仕様を検証する。`worker.yaml` と `projects.yaml` の両方に無ければ `failed`（`workspace_not_found`）。
+2. 最初のターンなら、元のリポジトリの今の HEAD か、指定の commit から作業コピーを作る。未 commit の変更は引き継がず、あったことを `facts` に残す。
 3. `query()` を呼ぶ。2回目からは `resume` に `session_id` を渡す。
 4. 進捗を、道具の名前と短い説明に縮めて `heartbeat` に載せる。コマンドの出力は送らない。
-5. 終わったら、変更をワーカーが commit する。エージェントには commit させない。フックは無効にする（`core.hooksPath=/dev/null`）。worktree の `.git` ファイルはエージェントが書き換えうるので信用せず、作成時に控えた `GIT_DIR` と `GIT_WORK_TREE` を指定する。
+5. 終わったら、変更をワーカーが commit する。エージェントには commit させない。フックは無効にし（`core.hooksPath=/dev/null`）、Git のデータの場所は、作成時に控えたもの（`GIT_DIR` と `GIT_WORK_TREE`）を指定する。
 6. 図を縮小して送り、`finish` を呼ぶ。
-7. **送る前に、結果を手元のファイルに書く。** 通信に失敗したら、起動し直した後も送り直す。
+7. **送る前に、結果を `outbox/` に書く。** 通信に失敗したら、起動し直した後も送り直す。
 
-`push: true` のワークスペースでは、ブランチを push し、差分へのリンクを結果に載せる。既定では push せず、変更の統計だけを見せる。
+HC では変更の統計だけを見せる。差分の本文は HC に送らない。
 
 ### Agent SDK の設定
 
 | オプション | 値 | 理由 |
 |---|---|---|
-| `cwd` | worktree | |
-| `env` | 必要な変数だけの新しい環境 | 既定では親の環境がすべて渡る。HC のトークンは渡さない |
-| `systemPrompt` | `claude_code` のプリセット + 追記 | 追記には、結果の書き方と、**始めた commit の** `CLAUDE.md` の中身を入れる |
-| `settingSources` | `[]` | リポジトリの `.claude/settings.json` のフックは、サンドボックスの外で動く。エージェントが書き換えて、次のターンで動かすのを防ぐ |
-| `strictMcpConfig` | `true` | 普段の MCP サーバーを引き継がない |
+| `cwd` | 作業コピー | |
+| `add_dirs` | 元のフォルダと `git/` | 参照用。書き込みは、サンドボックスの `denyWrite` と、`Edit` などを断る規則の両方で塞ぐ |
+| `env` | API キーと `CLAUDE_CONFIG_DIR` | **Python の SDK は、ワーカーの環境変数に `env` を足して渡す。** 置き換えではないので、HC のトークンや OpenAI のキーは、ワーカーの環境変数にも置かない。残っていたら起動時に消す |
+| `system_prompt` | `claude_code` のプリセット + 追記 | 追記には、結果の書き方と、**始めた commit の** `CLAUDE.md` の中身を入れる |
+| `setting_sources` | `[]` | リポジトリの `.claude/settings.json` のフックは、サンドボックスの外で動く。エージェントが書き換えて、次のターンで動かすのを防ぐ |
+| `strict_mcp_config` | `True` | 普段の MCP サーバーを引き継がない |
 | `tools` | ファイル操作、検索、`Bash`、`AskUserQuestion`、ジョブの投入 | |
-| `permissionMode` | `default` + `canUseTool` | 事前に許した操作のほかは `canUseTool` が理由を付けて断る。`dontAsk` では `canUseTool` が呼ばれず、質問を扱えないおそれがある |
+| `permission_mode` | `default` と `can_use_tool` | 事前に許した操作のほかは `can_use_tool` が理由を付けて断る。`dontAsk` では `can_use_tool` が呼ばれず、質問を扱えないおそれがある |
 | `sandbox` | `enabled`、`failIfUnavailable`、`autoAllowBashIfSandboxed` を true、`allowUnsandboxedCommands` を false | サンドボックスが使えなければ、外で動かさずに失敗させる |
 | `sandbox.network` | `allowedDomains` に設定の値、`strictAllowlist` を true | 許可していない通信先を、確認なしで断る |
 | `sandbox.credentials.envVars` | `ANTHROPIC_API_KEY` を `deny` | コマンドから API キーを読めなくする。`CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` は使わない。Linux では、`~/.ssh` などを隠す既定の保護が外れるため |
-| `denyRead` の反映先 | `sandbox.filesystem.denyRead` と、`Read` などを断る規則の**両方** | サンドボックスの設定だけでは、`Read` ツールは止まらない |
-| `outputFormat` | 結果の JSON Schema | |
-| `maxBudgetUsd` / `maxTurns` | Run の上限 | |
+| 読める範囲 | `permissions.blockReadsOutsideWorkingDirectories` を true | `Read` などのツールと、サンドボックスの中のコマンドの両方で、作業コピーと `add_dirs` のほかを読ませない |
+| `deny_read` の反映先 | `sandbox.filesystem.denyRead` と、`Read` などを断る規則の**両方** | サンドボックスの設定だけでは、`Read` ツールは止まらない |
+| `output_format` | 結果の JSON Schema | |
+| `max_budget_usd` / `max_turns` | Run の上限 | |
 | `settings.cleanupPeriodDays` | 365 | 既定の30日では、確認が遅れるとセッションが消え、フィードバックで文脈を引き継げない |
 
 - 結果は、`subtype` が `success` でも `is_error` が true のことがある（クレジット切れなど）。**先に `is_error` を見る。**
@@ -457,7 +490,7 @@ queued ─▶ running ─┬▶ review ─┬▶ done
 4. HC で回答すると `queued` に戻る。
 5. ワーカーが新しい文を付けずにセッションを再開すると、同じ呼び出しでフックがもう一度動く。今度は `allow` と回答を返す。
 
-TypeScript の SDK は 0.3.339 以降が要る。確かめた時点の最新は 0.3.357。版は固定する。
+Python の SDK は 0.2.191 以降が要る。確かめた時点の最新は 0.2.204。版は `uv.lock` で固定する。
 
 ### 長い計算（ジョブ）
 
@@ -473,7 +506,7 @@ TypeScript の SDK は 0.3.339 以降が要る。確かめた時点の最新は 
 
 **ジョブはサンドボックスの外で動く。** 承認を既定にするのはそのため。ただし、画面で見えるのはコマンドで、中のスクリプトを書いたのはエージェントである。確認では、そのスクリプトの差分へも進めるようにする。
 
-起動の部分は差し替えられるようにし、最初は手元のプロセス、後で SLURM（`sbatch` / `sacct`）を足せる形にする。
+起動の部分は差し替えられるようにする。最初は WSL のプロセスだけを作る。
 
 ### エージェントの差し替え
 
@@ -492,23 +525,32 @@ HC に依頼を書けることは、**利用者の PC でコードを動かせ�
 | エージェントトークンが漏れる | トークンでは依頼を作れない。`runs:execute` でも、自分に割り当てられた Run を読んで報告できるだけ |
 | HC のログインが漏れる | 動かせるのは登録したワークスペースの中だけ。費用と時間の上限は PC 側で決まる。長いジョブは既定で無効 |
 | ノートや論文、Web の文に、悪意のある指示が混ざる | 送る前に本人が全文を見る。通信先を許可したものに限る。秘密の値をコマンドから見えなくする |
-| エージェントが間違えて消す・書き換える | 専用の worktree だけに書ける。データは読み取り専用。元のリポジトリの `.git` への書き込みを塞ぎ、commit はワーカーが行う |
+| エージェントが間違えて消す・書き換える | 作業コピーだけに書ける。元のフォルダは読み取り専用。commit はワーカーが行う |
 | 費用が膨らむ | 次の「費用の上限」 |
 
-### OS のユーザーを分ける
+### WSL での分け方
 
 SDK のサンドボックスが囲うのは、`Bash` のコマンドだけである。`Read` や `Edit` は、サンドボックスの外でワーカーと同じ権限で動く。公式の文書も、サンドボックスを「安全の境界ではない」と説明している。ジョブも外で動く。
 
-- **推奨：専用の OS ユーザー（例：`hc-worker`）で動かす。** SSH の鍵、ブラウザ、ほかのリポジトリがあるホームを、普段のユーザーと分ける。必要なデータだけ、読み取りの権限を渡す。
-- 強く分けたいときは、コンテナか VM の中でワーカーごと動かす。
-- 普段のユーザーでも動くようにはするが、`doctor` が警告する。
+WSL では、次の2つにも気をつける。
+
+- `/mnt/c` から、Windows 側のファイルが読める。
+- WSL から Windows のプログラム（`powershell.exe` など）を起動できる。サンドボックスの中からは、既定で起動できない（`allowAllUnixSockets` を有効にしない限り）。外で動くものは、Windows 側にも手が届く。
+
+プロジェクトのフォルダは普段のユーザーのものなので、**普段の WSL のユーザーで動かし、読める範囲を絞る**ことにする。
+
+- 作業コピーと、そのプロジェクトのフォルダのほかは読ませない（`permissions.blockReadsOutsideWorkingDirectories`）。`/mnt` と、ホームの下にあるほかのプロジェクトも読めなくなる。
+- Python の環境やパッケージのキャッシュなど、要るものだけを読めるように足す。
+- ジョブは既定で無効にし、使うときは1件ずつ承認する。
+
+もっと強く分けたくなったら、ワーカー専用の WSL のディストリビューションを作り、Windows との連携と `/mnt/c` の自動マウントを切って、プロジェクトの複製を置く。その場合、元のフォルダを直接は見られない。
 
 ### 費用の上限
 
 内側から順に重ねる。
 
-1. **ターンごと：** `maxBudgetUsd`。手元の見積もりで止まるので、少し超えることがある。
-2. **月ごと：** ワーカーの `monthlyBudgetUsd`。届いたら新しい依頼を取らず、HC に理由を示す。
+1. **ターンごと：** `max_budget_usd`。手元の見積もりで止まるので、少し超えることがある。
+2. **月ごと：** ワーカーの `monthly_budget_usd`。届いたら新しい依頼を取らず、HC に理由を示す。
 3. **Console：** 専用の workspace を作り、支出の上限を設定する。ここだけが確実な上限になる。
 4. **自動の追加購入（auto-reload）は切っておく**ことを、導入の手順に書く。
 
@@ -516,7 +558,7 @@ SDK のサンドボックスが囲うのは、`Bash` のコマンドだけであ
 
 ### 中止
 
-中止は、次の生存確認の応答で伝わる（最大30秒）。ワーカーは `abortController` で止め、ジョブがあればプロセスグループごと止める。PC がオフラインなら、画面に「PC が戻ったときに止まる」と示し、止まったことを確かめるまで `cancel_requested_at` だけを立てておく。
+中止は、次の生存確認の応答で伝わる（最大30秒）。ワーカーは SDK のクライアントから中断し、ジョブがあればプロセスグループごと止める。PC がオフラインなら、画面に「PC が戻ったときに止まる」と示し、止まったことを確かめるまで `cancel_requested_at` だけを立てておく。
 
 ---
 
@@ -525,10 +567,10 @@ SDK のサンドボックスが囲うのは、`Bash` のコマンドだけであ
 | 場所 | 内容 |
 |---|---|
 | タスクの詳細 | 「エージェントに依頼」のボタンと、このタスクの Run の一覧 |
-| 依頼のダイアログ | 指示、ワークスペース、費用の上限。「実験として依頼」を開くと、問い、方法、支持と否定の条件、パラメータ。送信前に、渡る全文を確認できる |
+| 依頼のダイアログ | 指示、リポジトリ、費用の上限。ワークスペースはタスクのプロジェクトから決まる。「実験として依頼」を開くと、問い、方法、支持と否定の条件、パラメータ。送信前に、渡る全文を確認できる |
 | `/agent-runs` | 自分の番のもの、実行中、終わったもの。オフラインのワーカーがあれば上に示す |
 | `/agent-runs/{id}` | 結果、図、数値、測った事実、ターンの履歴、親と子の比較 |
-| インボックス | `experiment` のカードに「承認して実行」を足す |
+| インボックス | `task` と `experiment` のカードに「承認して実行」を足す |
 | ヘッダーとダッシュボード | 自分の番の件数。提案の件数とは分ける |
 | 設定 | ワーカーの一覧と、トークンの作り方、導入の手順 |
 
@@ -547,26 +589,30 @@ Run の画面の操作は、`review` のとき次の3つを並べる。
 公式の文書と SDK の型定義で確かめたが、API キーのある PC でまだ動かしていない。**PR1 の前に、小さい試作で確かめる。** 1つでも違えば、この文書を直してから進む。
 
 1. Console のリンクした組織の API キーで SDK を動かすと、毎月のクレジットから引かれる。
-2. `defer` で終わったセッションを、プロセスを起動し直した後に、回答を付けて再開できる。`outputFormat` と一緒に使っても、最後に `structured_output` が返る。
-3. `permissionMode: 'default'` と `canUseTool` で、`AskUserQuestion` が使え、許していない操作は断られる。
+2. `defer` で終わったセッションを、プロセスを起動し直した後に、回答を付けて再開できる。`output_format` と一緒に使っても、最後に `structured_output` が返る。
+3. `permission_mode="default"` と `can_use_tool` で、`AskUserQuestion` が使え、許していない操作は断られる。
 4. `sandbox.credentials.envVars` の `deny` で、`Bash` から API キーが見えない。`/proc` から親プロセスの環境も読めない。
-5. サンドボックスの中から GPU（CUDA）が見えるか。**見えなければ、GPU を使う計算はすべてジョブとして動かす。** 文書に記載がなかった。
-6. worktree の中で、元のリポジトリの `.git` への書き込みを塞いでも、`git diff` や `git log` が使える。
-7. 使っている Python の環境（uv、conda など）が、専用のユーザーとサンドボックスの中で動く。
+5. 読める範囲を絞った状態で、元のフォルダを読めて、書けない。`/mnt/c` と `powershell.exe` は使えない。
+6. `uv` の Python の環境が、作業コピーの中で動く。対象のプロジェクトそれぞれで、テストか小さい計算を1つ通す。
+7. サブモジュールのあるリポジトリの作業コピーを作れる。
+8. GPU を使うなら、サンドボックスの中から見えるか（WSL では `/dev/dxg`）。**見えなければ、GPU の計算はすべてジョブとして動かす。** 文書に記載がなかった。
+9. タスクスケジューラから起動したワーカーが、端末を閉じても、Windows のスリープから戻っても動き続ける。
 
 ---
 
 ## PR 分割
 
-| PR | 内容 | できるようになること |
-|---|---|---|
-| **0. 試作** | 上の確認。コードは本体に入れず、結果をこの文書に書く | 前提が正しいと分かる |
-| **1. 土台** | マイグレーション、モデル、Web API、ワーカー用 API、スコープとプリセット、リース切れのジョブ、バックアップ、監査ログの間引き | `curl` で一連の流れを通せる |
-| **2. ワーカー** | `packages/worker`。1つずつ実行、結果、図、フィードバックでの再開、中止、上限、`doctor` | PC で実際に動く |
-| **3. 画面** | 依頼、一覧、詳細、フィードバック、追試、完了、設定 | **HC だけで、指示・確認・フィードバック・追試ができる** |
-| **4. 質問** | `defer` と回答の画面 | 途中で相談できる |
-| **5. ジョブ** | `submit_job`、承認、監視と復帰 | 数時間の計算を任せられる |
-| **6. 実験の提案とのつなぎ** | 「承認して実行」、数値の比較、ダイジェストの欄 | 提案から検証までがつながる |
+| PR | リポジトリ | 内容 | できるようになること |
+|---|---|---|---|
+| **0. 試作** | — | 上の確認。コードは本体に入れず、結果をこの文書に書く | 前提が正しいと分かる |
+| **1. 土台** | HC | マイグレーション、モデル、Web API、ワーカー用 API、スコープとプリセット、リース切れのジョブ、バックアップ、監査ログの間引き | `curl` で一連の流れを通せる |
+| **2. ワーカー** | RD | `distiller work`。設計書、1つずつ実行、結果、図、フィードバックでの再開、中止、上限、`doctor`、`fetch`、タスクスケジューラへの登録。ロードマップの「常駐しない」と「独立した検証と探索」の節を直す | PC で実際に動く |
+| **3. 画面** | HC | 依頼、一覧、詳細、フィードバック、追試、完了、設定 | **HC だけで、指示・確認・フィードバック・追試ができる** |
+| **4. 質問** | 両方 | `defer` と回答の画面 | 途中で相談できる |
+| **5. ジョブ** | 両方 | `submit_job`、承認、監視と復帰 | 数時間の計算を任せられる |
+| **6. 提案とのつなぎ** | HC | 「承認して実行」、数値の比較、ダイジェストの欄 | 提案から検証までがつながる |
+
+RD は ResearchDistillator。
 
 - PR3 までで、最初の目的は満たせる。
 - PR1 のマイグレーションは、先に本番の DB に手で当てる。`note_attachments.run_id` は、ノートの保存のたびに読む表の列なので、**当てる前に新しい API を出すと、ノートの保存が失敗する。**
@@ -591,11 +637,13 @@ Run の画面の操作は、`review` のとき次の3つを並べる。
 
 SDK を偽物に差し替え、費用をかけずに確かめる。
 
-- `ANTHROPIC_API_KEY` が無い、設定の権限が緩い、サンドボックスが使えないときは、動かずに終わる。
+- API キーが無い、設定の権限が緩い、サンドボックスが使えないときは、動かずに終わる。
 - エージェントに渡す環境に、HC のトークンが無い。
 - `is_error` が true の `success` を、成功として扱わない。
 - 結果を送る前に落ちても、起動し直すと1回だけ送られる。
-- worktree の外を指す図（シンボリックリンクを含む）を送らない。
+- 作業コピーと成果物の置き場の外を指す図（シンボリックリンクを含む）を送らない。
+- 元のリポジトリに、ブランチも変更も残らない。Run の後に `distiller audit` を実行しても、差が出ない。
+- Run が動いている間も、03:00 の実行が飛ばされない。
 - 中止で、ジョブの子プロセスまで止まる。
 
 ### 画面
@@ -618,5 +666,10 @@ PR3 まで：
 
 ## 決まっていないこと
 
-- 中心になる PC の種類（常時起動のデスクトップ、ノート PC、SLURM のある計算サーバー）。この文書は、**常時起動の Linux の PC** を仮定した。計算サーバーが中心なら、ログインノードに常駐してよいかの確認と、PR5 の SLURM 対応を先にする。
-- プランの種類と、Console の組織へのリンクが済んでいるか。`monthlyBudgetUsd` の例の 80 は、月 100 ドルのクレジットを仮定した値。
+- **ワーカーを常駐させてよいか。** ResearchDistillator の「常駐しない」という決定を、この機能だけ変えることになる。常駐させない場合は、5分ごとに起動して待ち行列を見る形になり、依頼から始まりまで最大5分かかる。
+- 対象のプロジェクトの内容を、Anthropic の API に送ってよいか。
+- プランの種類と、Console の組織へのリンクが済んでいるか。`monthly_budget_usd` の例の 80 は、月 100 ドルのクレジットを仮定した値。
+
+## 決まったこと
+
+- 実行する場所（2026-12-23）: WSL。Distiller が HC のプロジェクトに結び付けているフォルダと同じ場所。
