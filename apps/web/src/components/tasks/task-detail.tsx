@@ -7,10 +7,12 @@
 'use client'
 
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import {
   AlertTriangle,
   ArrowLeft,
   ArrowRight,
+  Bot,
   CheckCircle2,
   Clock,
   FileText,
@@ -22,6 +24,8 @@ import {
   Timer,
 } from 'lucide-react'
 
+import { RunRequestDialog } from '@/components/agent-runs/run-request-dialog'
+import { TaskRuns } from '@/components/agent-runs/task-runs'
 import { GoalTaskAssistantDialog } from '@/components/ai/goal-task-assistant-dialog'
 import { LogFormDialog } from '@/components/logs/log-form-dialog'
 import { ContextNotePanel } from '@/components/notes/context-note-panel'
@@ -38,6 +42,7 @@ import { useGoal } from '@/hooks/use-goals-query'
 import { useTaskActualMinutes } from '@/hooks/use-logs-query'
 import { useTaskNote } from '@/hooks/use-notes'
 import { useTask, useTaskDependencyContext } from '@/hooks/use-tasks-query'
+import { agentRunPath } from '@/lib/agent-runs'
 import { taskPagePath } from '@/lib/tasks/task-paths'
 import { cn } from '@/lib/utils'
 import { taskPriorityLabels, taskStatusLabels, workTypeLabels } from '@/types/task'
@@ -188,6 +193,7 @@ export function TaskDetail({
   const contextQuery = useTaskDependencyContext(taskId)
   const goalQuery = useGoal(taskQuery.data?.goal_id ?? '')
   const { totalHours } = useTaskActualMinutes(taskId)
+  const router = useRouter()
 
   if (taskQuery.isLoading) {
     return (
@@ -313,6 +319,20 @@ export function TaskDetail({
           </GoalTaskAssistantDialog>
         )}
         {projectId && (
+          <RunRequestDialog
+            // Another task never shows what was written for this one.
+            key={task.id}
+            taskId={task.id}
+            projectId={projectId}
+            onRequested={(run) => router.push(agentRunPath(run.id))}
+          >
+            <Button size="sm" variant="outline">
+              <Bot className="mr-2 h-4 w-4" />
+              エージェントに依頼
+            </Button>
+          </RunRequestDialog>
+        )}
+        {projectId && (
           <CopyTaskLinkButton projectId={projectId} goalId={task.goal_id} taskId={task.id} />
         )}
       </div>
@@ -328,6 +348,8 @@ export function TaskDetail({
         {/* Keyed by task so that another task never shows this one's pending edit. */}
         <TaskNote key={task.id} taskId={task.id} variant={variant} />
       </section>
+
+      <TaskRuns taskId={task.id} />
 
       <section aria-label="作業記録">
         <SectionTitle icon={History}>作業記録</SectionTitle>

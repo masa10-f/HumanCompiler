@@ -13,6 +13,7 @@ import { Switch } from "@/components/ui/switch"
 import { AppHeader } from "@/components/layout/app-header"
 import { TriageSettingsCard } from "@/components/triage/triage-settings-card"
 import { AgentTokensCard } from "@/components/settings/agent-tokens-card"
+import { AgentWorkersCard } from "@/components/settings/agent-workers-card"
 import { WeekStartCard } from "@/components/settings/week-start-card"
 import { NoteImageUsageCard } from "@/components/settings/note-image-usage-card"
 import { ConfirmationModal } from "@/components/ui/confirmation-modal"
@@ -639,6 +640,7 @@ export default function SettingsPage() {
 
       <div className="mt-6">
         <AgentTokensCard />
+        <AgentWorkersCard />
       </div>
 
       <div className="mt-6">

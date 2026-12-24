@@ -18,6 +18,12 @@ jest.mock('@/hooks/use-proposals', () => ({
   useProposalSummary: (...args: unknown[]) => mockUseProposalSummary(...args),
 }))
 
+const mockUseRunSummary = jest.fn()
+
+jest.mock('@/hooks/use-agent-runs', () => ({
+  useAgentRunSummary: (...args: unknown[]) => mockUseRunSummary(...args),
+}))
+
 jest.mock('@/components/theme-toggle', () => ({
   ThemeToggle: () => null,
 }))
@@ -25,6 +31,8 @@ jest.mock('@/components/theme-toggle', () => ({
 describe('AppHeader', () => {
   beforeEach(() => {
     mockUseProposalSummary.mockReset()
+    mockUseRunSummary.mockReset()
+    mockUseRunSummary.mockReturnValue({ data: undefined })
     mockUseProposalSummary.mockReturnValue({ data: { pending_count: 0, latest: [] } })
   })
 
@@ -70,6 +78,28 @@ describe('AppHeader', () => {
     render(<AppHeader />)
 
     expect(screen.queryByLabelText(/未処理の提案/)).not.toBeInTheDocument()
+  })
+
+  it('counts the runs that wait for the user apart from the proposals', () => {
+    mockUseProposalSummary.mockReturnValue({ data: { pending_count: 3, latest: [] } })
+    mockUseRunSummary.mockReturnValue({ data: { waiting_count: 2, latest: [] } })
+
+    render(<AppHeader currentPage="agent-runs" />)
+
+    const link = screen.getByRole('link', { name: /エージェント/ })
+    expect(link).toHaveAttribute('href', '/agent-runs')
+    expect(within(link).getByLabelText('あなたの番の実行 2 件')).toHaveTextContent('2')
+    expect(screen.getByLabelText('未処理の提案 3 件')).toHaveTextContent('3')
+    expect(mockUseRunSummary).toHaveBeenCalledWith({ enabled: true })
+  })
+
+  it('says who is signed in at the top of the other menu', async () => {
+    render(<AppHeader />)
+    expect(screen.queryByText('user@example.com')).toBeNull()
+
+    fireEvent.keyDown(screen.getByRole('button', { name: 'その他' }), { key: 'Enter' })
+
+    expect(within(await screen.findByRole('menu')).getByText('user@example.com')).toBeInTheDocument()
   })
 
   it('shows the badge in the mobile menu too', () => {

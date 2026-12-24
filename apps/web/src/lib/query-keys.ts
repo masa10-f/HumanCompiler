@@ -3,6 +3,7 @@
  * Ensures consistency across the application
  */
 
+import type { AgentRunListFilters } from '@/types/agent-run';
 import type { ProposalListFilters } from '@/types/proposal';
 
 export const queryKeys = {
@@ -141,6 +142,16 @@ export const queryKeys = {
     list: (filters: ProposalListFilters) =>
       [...queryKeys.proposals.all, 'list', filters] as const,
     summary: () => [...queryKeys.proposals.all, 'summary'] as const,
+  },
+
+  // Agent runs, and the workers that carry them out
+  agentRuns: {
+    all: ['agentRuns'] as const,
+    list: (filters: AgentRunListFilters) =>
+      [...queryKeys.agentRuns.all, 'list', filters] as const,
+    summary: () => [...queryKeys.agentRuns.all, 'summary'] as const,
+    detail: (id: string) => [...queryKeys.agentRuns.all, 'detail', id] as const,
+    workers: () => [...queryKeys.agentRuns.all, 'workers'] as const,
   },
 } as const;
 

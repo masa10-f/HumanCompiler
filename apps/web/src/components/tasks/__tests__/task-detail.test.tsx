@@ -131,6 +131,31 @@ jest.mock('@/components/logs/log-form-dialog', () => ({
 jest.mock('@/components/ai/goal-task-assistant-dialog', () => ({
   GoalTaskAssistantDialog: ({ children }: { children: React.ReactNode }) => children,
 }))
+const mockPush = jest.fn()
+jest.mock('next/navigation', () => ({ useRouter: () => ({ push: mockPush }) }))
+jest.mock('@/components/agent-runs/task-runs', () => ({
+  TaskRuns: ({ taskId }: { taskId: string }) => <div data-testid="task-runs">{taskId}</div>,
+}))
+jest.mock('@/components/agent-runs/run-request-dialog', () => ({
+  RunRequestDialog: ({
+    taskId,
+    projectId,
+    children,
+    onRequested,
+  }: {
+    taskId: string
+    projectId: string
+    children: React.ReactNode
+    onRequested: (run: { id: string }) => void
+  }) => (
+    <>
+      {children}
+      <button type="button" onClick={() => onRequested({ id: 'run-1' })}>
+        requested:{`${projectId}/${taskId}`}
+      </button>
+    </>
+  ),
+}))
 
 describe('TaskDetail', () => {
   beforeEach(() => {
@@ -157,6 +182,15 @@ describe('TaskDetail', () => {
     for (const name of ['時間記録', '編集・依存設定', 'AIで分割']) {
       expect(screen.getByRole('button', { name })).toBeEnabled()
     }
+  })
+
+  it('asks an agent, then opens the run', () => {
+    render(<TaskDetail taskId={task.id} />)
+
+    expect(screen.getByRole('button', { name: 'エージェントに依頼' })).toBeEnabled()
+    expect(screen.getByTestId('task-runs')).toHaveTextContent('task-1')
+    fireEvent.click(screen.getByRole('button', { name: 'requested:project-1/task-1' }))
+    expect(mockPush).toHaveBeenCalledWith('/agent-runs/run-1')
   })
 
   it("offers a link to the task's page", () => {
