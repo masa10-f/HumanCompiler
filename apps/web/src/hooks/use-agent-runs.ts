@@ -28,6 +28,8 @@ import type {
 
 /** How often an open run that is queued or running is read again. */
 export const RUN_POLL_MS = 10_000;
+/** The same for a run whose job may compute for hours. */
+export const JOB_POLL_MS = 60_000;
 
 /** One page of runs, the last changed first. */
 export function useAgentRuns(filters: AgentRunListFilters) {
@@ -52,9 +54,8 @@ export function useAgentRunSummary(options?: { enabled?: boolean }) {
 }
 
 /**
- * One run. Read again every ten seconds while it is queued or running (not in
- * a hidden tab); in any other state it changes only through the user, or after
- * hours.
+ * One run. Read again while it is with the worker (not in a hidden tab); in any
+ * other state it changes only through the user.
  */
 export function useAgentRun(runId: string, options?: { enabled?: boolean }) {
   return useQuery({
@@ -64,8 +65,11 @@ export function useAgentRun(runId: string, options?: { enabled?: boolean }) {
     staleTime: 5 * 1000,
     refetchOnWindowFocus: true,
     refetchInterval: (query) => {
-      const status = query.state.data?.status;
-      return status === 'queued' || status === 'running' ? RUN_POLL_MS : false;
+      const run = query.state.data;
+      if (run?.status === 'queued' || run?.status === 'running') return RUN_POLL_MS;
+      if (run?.status !== 'waiting_job') return false;
+      // The worker stops a job within seconds of the user's cancel.
+      return run.cancel_requested ? RUN_POLL_MS : JOB_POLL_MS;
     },
   });
 }

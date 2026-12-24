@@ -9,6 +9,7 @@ import { act, waitFor } from '@testing-library/react'
 import { queryKeys } from '@/lib/query-keys'
 import type { AgentRunStatus } from '@/types/agent-run'
 import {
+  JOB_POLL_MS,
   RUN_POLL_MS,
   useAcceptRun,
   useAgentRun,
@@ -50,18 +51,19 @@ describe('use-agent-runs hooks', () => {
     jest.resetAllMocks()
   })
 
-  it.each<[AgentRunStatus, number | false]>([
+  it.each<[AgentRunStatus, number | false, boolean?]>([
     ['queued', RUN_POLL_MS],
     ['running', RUN_POLL_MS],
-    ['waiting_job', false],
+    ['waiting_job', JOB_POLL_MS],
+    ['waiting_job', RUN_POLL_MS, true],
     ['needs_input', false],
     ['review', false],
     ['failed', false],
     ['interrupted', false],
     ['done', false],
     ['cancelled', false],
-  ])('reads a run that is %s again after %p', async (status, interval) => {
-    mockApi.get.mockResolvedValue(makeRun({ status }))
+  ])('reads a run that is %s again after %p', async (status, interval, cancelled = false) => {
+    mockApi.get.mockResolvedValue(makeRun({ status, cancel_requested: cancelled }))
     const { result, queryClient } = renderHookWithClient(() => useAgentRun('run-1'))
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
 
