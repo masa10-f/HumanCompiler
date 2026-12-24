@@ -114,18 +114,28 @@ describe('feedback', () => {
     expect(screen.getByLabelText('直してほしいこと')).toHaveValue('軸を対数に')
   })
 
-  it('shows the text as unsent when the run moved on elsewhere', async () => {
-    mockApi.feedback.mockRejectedValue(apiError(409, 'The run is running'))
-    const { update } = show(makeRun())
-    write('軸を対数に')
-    fireEvent.click(button('フィードバックを送る')!)
-    await screen.findByRole('alert')
+  it.each<AgentRunStatus>(['queued', 'running', 'done'])(
+    'shows the text as unsent when the run moved on elsewhere to %s',
+    async (status) => {
+      mockApi.feedback.mockRejectedValue(apiError(409, 'The run is running'))
+      const { update } = show(makeRun())
+      write('軸を対数に')
+      fireEvent.click(button('フィードバックを送る')!)
+      await screen.findByRole('alert')
 
-    update(makeRun({ status: 'done' }))
-    expect(screen.getByLabelText('送られなかった文')).toHaveValue('軸を対数に')
-    fireEvent.click(button('消す')!)
-    expect(screen.queryByLabelText('送られなかった文')).toBeNull()
-  })
+      update(makeRun({ status }))
+      expect(screen.getByLabelText('送られなかった文')).toHaveValue('軸を対数に')
+
+      // Back in the form when the run waits for the user again.
+      update(makeRun())
+      expect(screen.queryByLabelText('送られなかった文')).toBeNull()
+      expect(screen.getByLabelText('直してほしいこと')).toHaveValue('軸を対数に')
+
+      update(makeRun({ status }))
+      fireEvent.click(button('消す')!)
+      expect(screen.queryByLabelText('送られなかった文')).toBeNull()
+    },
+  )
 
   it('leaves nothing behind once it is sent, even when the form goes first', async () => {
     let answer: (run: AgentRunDetail) => void = () => undefined

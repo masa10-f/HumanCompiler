@@ -203,7 +203,7 @@ function ResumeForm({
 }
 
 /** Written text whose form went away because the run had moved on elsewhere. */
-function UnsentText({ text, onDiscard }: { text: string; onDiscard: () => void }) {
+export function UnsentText({ text, onDiscard }: { text: string; onDiscard: () => void }) {
   return (
     <div className="space-y-2 rounded-lg border border-amber-400/50 p-3">
       <p className="text-sm">
@@ -218,9 +218,16 @@ function UnsentText({ text, onDiscard }: { text: string; onDiscard: () => void }
 }
 
 /** What the user can do with the run now: the actions its state allows. */
-export function RunActions({ run }: { run: AgentRunDetail }) {
-  // Above the forms, so a failure or a change of state never drops the text.
-  const [text, setText] = useState('');
+export function RunActions({
+  run,
+  text,
+  onTextChange,
+}: {
+  run: AgentRunDetail;
+  /** The message being written. The page holds it: it outlives these forms. */
+  text: string;
+  onTextChange: (text: string) => void;
+}) {
   const [repeating, setRepeating] = useState(false);
   const turn = run.turns.at(-1)?.id;
 
@@ -235,7 +242,7 @@ export function RunActions({ run }: { run: AgentRunDetail }) {
         </TabsList>
         {/* Kept mounted: looking at another tab does not drop what was written. */}
         <TabsContent value="feedback" forceMount className={keep}>
-          <FeedbackForm run={run} text={text} onChange={setText} />
+          <FeedbackForm run={run} text={text} onChange={onTextChange} />
         </TabsContent>
         <TabsContent value="repeat" forceMount className={keep}>
           <RunRepeatForm run={run} />
@@ -252,8 +259,7 @@ export function RunActions({ run }: { run: AgentRunDetail }) {
   const ended = canResume || run.status === 'done' || run.status === 'cancelled';
   return (
     <div className="space-y-4">
-      {text && !canResume && <UnsentText text={text} onDiscard={() => setText('')} />}
-      {canResume && <ResumeForm run={run} text={text} onChange={setText} />}
+      {canResume && <ResumeForm run={run} text={text} onChange={onTextChange} />}
       {ended &&
         run.base_commit &&
         (repeating ? (

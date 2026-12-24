@@ -24,7 +24,7 @@ import {
 import { taskPagePath } from '@/lib/tasks/task-paths';
 import type { AgentRunDetail } from '@/types/agent-run';
 import { RunErrorText } from './error-text';
-import { RunActions } from './run-actions';
+import { RunActions, UnsentText } from './run-actions';
 import { RunComparison } from './run-comparison';
 import { MissingArtifactsWarning, RunFactsView } from './run-facts-view';
 import { RunListItem } from './run-list-item';
@@ -128,6 +128,9 @@ function Progress({ run }: { run: AgentRunDetail }) {
 /** Everything about one run, and what the user can do with it now. */
 export function RunDetailView({ run }: { run: AgentRunDetail }) {
   const workers = useAgentWorkers();
+  // Another tab can take the run to a state without a form for it: the text
+  // stays here, and is back in the form when the run waits for the user again.
+  const [text, setText] = useState('');
   const worker = workers.data?.find((item) => item.id === run.worker_id);
   const offline = worker !== undefined && !worker.online;
   const closed = (CLOSED_STATUSES as readonly string[]).includes(run.status);
@@ -141,6 +144,8 @@ export function RunDetailView({ run }: { run: AgentRunDetail }) {
       : null;
   const facts = turn?.facts ?? found?.turn.facts ?? null;
   const hasActions = !onWorker && run.status !== 'needs_input';
+  const takesText =
+    run.status === 'review' || run.status === 'failed' || run.status === 'interrupted';
 
   return (
     <div className="space-y-4">
@@ -252,9 +257,10 @@ export function RunDetailView({ run }: { run: AgentRunDetail }) {
           <RunComparison run={run} />
         </Panel>
       )}
+      {text && !takesText && <UnsentText text={text} onDiscard={() => setText('')} />}
       {hasActions && (
         <Panel title="次にすること">
-          <RunActions run={run} />
+          <RunActions run={run} text={text} onTextChange={setText} />
         </Panel>
       )}
       {run.children.length > 0 && (
