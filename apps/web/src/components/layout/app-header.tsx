@@ -15,24 +15,27 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 
 // Icons
-import { NotebookPen, TrendingUp, Menu, Home, FolderOpen, Calendar, CalendarRange, Clock, History, Settings, Play, Timer, ListChecks, MoreHorizontal, ChevronDown, BarChart3, SlidersHorizontal, ListTodo, Inbox } from 'lucide-react'
+import { NotebookPen, TrendingUp, Menu, Home, FolderOpen, Calendar, CalendarRange, Clock, History, Settings, Play, Timer, ListChecks, MoreHorizontal, ChevronDown, BarChart3, SlidersHorizontal, ListTodo, Inbox, Bot } from 'lucide-react'
 
 // Hooks
+import { useAgentRunSummary } from '@/hooks/use-agent-runs'
 import { useAuth } from '@/hooks/use-auth'
 import { useProposalSummary } from '@/hooks/use-proposals'
 
 interface AppHeaderProps {
-  currentPage?: 'daily-notes' | 'dashboard' | 'tasks' | 'projects' | 'weekly-report' | 'triage' | 'scheduling' | 'scheduling-daily' | 'weekly-rhythm' | 'scheduler-tuning' | 'schedule-history' | 'work-session-history' | 'timeline' | 'settings' | 'runner' | 'inbox'
+  currentPage?: 'daily-notes' | 'dashboard' | 'tasks' | 'projects' | 'weekly-report' | 'triage' | 'scheduling' | 'scheduling-daily' | 'weekly-rhythm' | 'scheduler-tuning' | 'schedule-history' | 'work-session-history' | 'timeline' | 'settings' | 'runner' | 'inbox' | 'agent-runs'
 }
 
 const NAVIGATION_ITEMS = [
   { id: 'dashboard', label: 'ダッシュボード', path: '/dashboard', icon: Home },
   { id: 'inbox', label: 'インボックス', path: '/inbox', icon: Inbox },
+  { id: 'agent-runs', label: 'エージェント', path: '/agent-runs', icon: Bot },
   { id: 'runner', label: 'Runner', path: '/runner', icon: Play },
   { id: 'tasks', label: 'タスク', path: '/tasks', icon: ListTodo },
   { id: 'projects', label: 'プロジェクト', path: '/projects', icon: FolderOpen },
@@ -56,6 +59,7 @@ const SCHEDULING_NAVIGATION_ITEMS = [
 const PRIMARY_NAVIGATION_IDS = new Set([
   'dashboard',
   'inbox',
+  'agent-runs',
   'runner',
   'tasks',
   'projects',
@@ -77,12 +81,13 @@ const SCHEDULING_NAVIGATION_IDS = new Set(
 
 const MAX_BADGE_COUNT = 99
 
-function PendingCountBadge({ count, className = '' }: { count: number; className?: string }) {
+/** `label` says what is counted, for the badge's `count` items. */
+function CountBadge({ count, label, className = '' }: { count: number; label: string; className?: string }) {
   if (count <= 0) return null
   return (
     <span
       role="img"
-      aria-label={`未処理の提案 ${count} 件`}
+      aria-label={`${label} ${count} 件`}
       className={`inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-xs font-medium leading-none text-primary-foreground ${className}`}
     >
       {count > MAX_BADGE_COUNT ? `${MAX_BADGE_COUNT}+` : count}
@@ -93,7 +98,13 @@ function PendingCountBadge({ count, className = '' }: { count: number; className
 export function AppHeader({ currentPage }: AppHeaderProps) {
   const { user, signOut } = useAuth()
   const { data: proposalSummary } = useProposalSummary({ enabled: !!user })
-  const pendingProposals = proposalSummary?.pending_count ?? 0
+  const { data: runSummary } = useAgentRunSummary({ enabled: !!user })
+  // What waits for the user, by navigation item. The two are never added up:
+  // a proposal can wait, while a run stands still until it is answered.
+  const waiting: Partial<Record<string, { count: number; label: string }>> = {
+    inbox: { count: proposalSummary?.pending_count ?? 0, label: '未処理の提案' },
+    'agent-runs': { count: runSummary?.waiting_count ?? 0, label: 'あなたの番の実行' },
+  }
   const [isDialogOpen, setIsDialogOpen] = useState(false)
 
   const getPageClass = (page: string) => {
@@ -128,7 +139,8 @@ export function AppHeader({ currentPage }: AppHeaderProps) {
                 HumanCompiler
               </h1>
             </Link>
-            {/* Desktop Navigation */}
+            {/* Desktop Navigation. The labels need the full width: below 2xl they
+                would push the last items out of the bar, so only icons show. */}
             <nav className="hidden min-w-0 flex-1 items-center gap-1 overflow-hidden lg:flex">
               {PRIMARY_NAVIGATION_ITEMS.map((item) => {
                 if (item.id === 'scheduling') {
@@ -137,12 +149,12 @@ export function AppHeader({ currentPage }: AppHeaderProps) {
                       <DropdownMenuTrigger asChild>
                         <Button
                           variant="ghost"
-                          className={`${isSchedulingActive ? "bg-primary/10 text-primary font-medium border-b-2 border-primary rounded-none" : "text-muted-foreground hover:text-foreground hover:bg-muted/50"} shrink-0 whitespace-nowrap px-2 xl:px-3`}
+                          className={`${isSchedulingActive ? "bg-primary/10 text-primary font-medium border-b-2 border-primary rounded-none" : "text-muted-foreground hover:text-foreground hover:bg-muted/50"} shrink-0 whitespace-nowrap px-2`}
                           title={item.label}
                         >
-                          <item.icon className="h-4 w-4 xl:mr-2" />
-                          <span className="hidden xl:inline">{item.label}</span>
-                          <ChevronDown className="ml-1 hidden h-3 w-3 xl:inline" />
+                          <item.icon className="h-4 w-4 2xl:mr-1.5" />
+                          <span className="hidden 2xl:inline">{item.label}</span>
+                          <ChevronDown className="ml-1 hidden h-3 w-3 2xl:inline" />
                         </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="start" className="w-56">
@@ -168,18 +180,18 @@ export function AppHeader({ currentPage }: AppHeaderProps) {
                     key={item.id}
                     variant="ghost"
                     asChild
-                    className={`${getPageClass(item.id)} shrink-0 whitespace-nowrap px-2 xl:px-3`}
+                    className={`${getPageClass(item.id)} shrink-0 whitespace-nowrap px-2`}
                     title={item.label}
                   >
                     <Link href={item.path}>
-                      {/* The label is hidden below xl, so the badge sits on the icon. */}
-                      <span className="relative inline-flex xl:mr-2">
+                      {/* The label is hidden below 2xl, so the badge sits on the icon. */}
+                      <span className="relative inline-flex 2xl:mr-1.5">
                         <item.icon className="h-4 w-4" />
-                        {item.id === 'inbox' && (
-                          <PendingCountBadge count={pendingProposals} className="absolute -right-2 -top-2" />
+                        {waiting[item.id] && (
+                          <CountBadge {...waiting[item.id]!} className="absolute -right-2 -top-2" />
                         )}
                       </span>
-                      <span className="hidden xl:inline">{item.label}</span>
+                      <span className="hidden 2xl:inline">{item.label}</span>
                     </Link>
                   </Button>
                 )
@@ -188,14 +200,22 @@ export function AppHeader({ currentPage }: AppHeaderProps) {
                 <DropdownMenuTrigger asChild>
                   <Button
                     variant="ghost"
-                    className={`${SECONDARY_NAVIGATION_ITEMS.some((item) => item.id === currentPage) || currentPage === 'settings' ? "bg-primary/10 text-primary font-medium" : "text-muted-foreground hover:text-foreground hover:bg-muted/50"} shrink-0 whitespace-nowrap px-2 xl:px-3`}
+                    className={`${SECONDARY_NAVIGATION_ITEMS.some((item) => item.id === currentPage) || currentPage === 'settings' ? "bg-primary/10 text-primary font-medium" : "text-muted-foreground hover:text-foreground hover:bg-muted/50"} shrink-0 whitespace-nowrap px-2`}
                     title="その他"
                   >
-                    <MoreHorizontal className="h-4 w-4 xl:mr-2" />
-                    <span className="hidden xl:inline">その他</span>
+                    <MoreHorizontal className="h-4 w-4 2xl:mr-1.5" />
+                    <span className="hidden 2xl:inline">その他</span>
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="start" className="w-56">
+                  {user?.email && (
+                    <>
+                      <DropdownMenuLabel className="truncate font-normal text-muted-foreground">
+                        {user.email}
+                      </DropdownMenuLabel>
+                      <DropdownMenuSeparator />
+                    </>
+                  )}
                   {SECONDARY_NAVIGATION_ITEMS.map((item) => (
                     <DropdownMenuItem
                       key={item.id}
@@ -287,8 +307,8 @@ export function AppHeader({ currentPage }: AppHeaderProps) {
                           <Link href={item.path} onClick={() => setIsDialogOpen(false)}>
                             <item.icon className="h-4 w-4 mr-3" />
                             {item.label}
-                            {item.id === 'inbox' && (
-                              <PendingCountBadge count={pendingProposals} className="ml-2" />
+                            {waiting[item.id] && (
+                              <CountBadge {...waiting[item.id]!} className="ml-2" />
                             )}
                           </Link>
                         </Button>
@@ -316,11 +336,6 @@ export function AppHeader({ currentPage }: AppHeaderProps) {
           <div className="flex shrink-0 items-center gap-1 sm:gap-2 xl:gap-3">
             <ThemeToggle />
             <div className="hidden items-center gap-2 lg:flex xl:gap-3">
-              {user?.email && (
-                <span className="hidden max-w-[220px] truncate rounded-full bg-muted/50 px-3 py-1.5 text-sm text-muted-foreground 2xl:inline-block">
-                  {user.email}
-                </span>
-              )}
               <Button variant="outline" onClick={signOut} className="border-border hover:bg-destructive/10 hover:text-destructive hover:border-destructive/50 whitespace-nowrap">
                 ログアウト
               </Button>

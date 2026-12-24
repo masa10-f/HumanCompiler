@@ -44,6 +44,9 @@ jest.mock('@/components/settings/note-image-usage-card', () => ({
 jest.mock('@/components/settings/agent-tokens-card', () => ({
   AgentTokensCard: () => <section>Agent Tokens Card</section>,
 }))
+jest.mock('@/components/settings/agent-workers-card', () => ({
+  AgentWorkersCard: () => <section>Agent Workers Card</section>,
+}))
 
 import SettingsPage from '../page'
 

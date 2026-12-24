@@ -26,5 +26,26 @@ const customJestConfig = {
   ],
 }
 
-// createJestConfig is exported this way to ensure that next/jest can load the Next.js config which is async
-module.exports = createJestConfig(customJestConfig)
+// react-markdown, remark-gfm and what they are built from ship only as ES
+// modules, which Jest cannot require before Node 24.9: compile them.
+const ESM_PACKAGES = [
+  'react-markdown', 'remark-', 'rehype-', 'unified', 'vfile', 'bail', 'trough',
+  'is-plain-obj', 'devlop', 'mdast-', 'micromark', 'hast-', 'unist-', 'estree-util-',
+  'property-information', 'html-url-attributes', 'space-separated-tokens',
+  'comma-separated-tokens', 'decode-named-character-reference', 'character-entities',
+  'ccount', 'escape-string-regexp', 'markdown-table', 'longest-streak', 'zwitch',
+  'trim-lines',
+].join('|')
+
+// next/jest builds its config asynchronously, and ignores all of node_modules.
+module.exports = async () => {
+  const config = await createJestConfig(customJestConfig)()
+  return {
+    ...config,
+    transformIgnorePatterns: [
+      // The first node_modules is pnpm's store; the package comes after the last.
+      `/node_modules/(?!.*/node_modules/)(?!(${ESM_PACKAGES}))`,
+      '^.+\\.module\\.(css|sass|scss)$',
+    ],
+  }
+}

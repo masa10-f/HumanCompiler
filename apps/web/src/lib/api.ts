@@ -103,6 +103,17 @@ import type {
   ProposalSummary,
 } from "@/types/proposal";
 import type {
+  AgentRunAcceptRequest,
+  AgentRunContextPreview,
+  AgentRunCreateRequest,
+  AgentRunDetail,
+  AgentRunListFilters,
+  AgentRunListResponse,
+  AgentRunResumeRequest,
+  AgentRunsWaiting,
+  AgentWorker,
+} from "@/types/agent-run";
+import type {
   TriageApplyRequest,
   TriageApplyResponse,
   TriageCapacitySettings,
@@ -1850,6 +1861,68 @@ class ApiClient {
       body: JSON.stringify(body),
     });
   }
+
+  // === Agent runs ===
+
+  async getAgentRuns(
+    filters: AgentRunListFilters,
+  ): Promise<AgentRunListResponse> {
+    const params = new URLSearchParams();
+    for (const status of filters.status ?? []) params.append("status", status);
+    if (filters.task_id !== undefined) params.append("task_id", filters.task_id);
+    if (filters.project_id !== undefined)
+      params.append("project_id", filters.project_id);
+    if (filters.limit !== undefined)
+      params.append("limit", String(filters.limit));
+    if (filters.offset !== undefined)
+      params.append("offset", String(filters.offset));
+    const query = params.toString();
+    return this.request<AgentRunListResponse>(
+      `/api/agent-runs${query && `?${query}`}`,
+    );
+  }
+
+  async getAgentRunSummary(): Promise<AgentRunsWaiting> {
+    return this.request<AgentRunsWaiting>("/api/agent-runs/summary");
+  }
+
+  async getAgentRun(runId: string): Promise<AgentRunDetail> {
+    return this.request<AgentRunDetail>(`/api/agent-runs/${runId}`);
+  }
+
+  /** What a run on the task would be given to read, to show before sending. */
+  async getAgentRunContext(taskId: string): Promise<AgentRunContextPreview> {
+    return this.request<AgentRunContextPreview>(
+      `/api/agent-runs/context?task_id=${encodeURIComponent(taskId)}`,
+    );
+  }
+
+  /** The key makes a request sent twice one run. */
+  async createAgentRun(
+    body: AgentRunCreateRequest,
+    idempotencyKey: string,
+  ): Promise<AgentRunDetail> {
+    return this.request<AgentRunDetail>("/api/agent-runs", {
+      method: "POST",
+      headers: { "Idempotency-Key": idempotencyKey },
+      body: JSON.stringify(body),
+    });
+  }
+
+  async actOnAgentRun(
+    runId: string,
+    action: "feedback" | "resume" | "accept" | "cancel",
+    body?: object,
+  ): Promise<AgentRunDetail> {
+    return this.request<AgentRunDetail>(`/api/agent-runs/${runId}/${action}`, {
+      method: "POST",
+      ...(body && { body: JSON.stringify(body) }),
+    });
+  }
+
+  async getAgentWorkers(): Promise<{ items: AgentWorker[] }> {
+    return this.request<{ items: AgentWorker[] }>("/api/agent-workers");
+  }
 }
 
 export const apiClient = new ApiClient();
@@ -2233,6 +2306,27 @@ export const proposalsApi = {
     apiClient.acceptProposal(proposalId, body),
   reject: (proposalId: string, body: ProposalRejectRequest) =>
     apiClient.rejectProposal(proposalId, body),
+};
+
+/**
+ * Agent runs API convenience wrapper.
+ * Provides methods for asking a worker on the user's PC to run an agent.
+ */
+export const agentRunsApi = {
+  list: (filters: AgentRunListFilters) => apiClient.getAgentRuns(filters),
+  summary: () => apiClient.getAgentRunSummary(),
+  get: (runId: string) => apiClient.getAgentRun(runId),
+  context: (taskId: string) => apiClient.getAgentRunContext(taskId),
+  create: (body: AgentRunCreateRequest, idempotencyKey: string) =>
+    apiClient.createAgentRun(body, idempotencyKey),
+  feedback: (runId: string, message: string) =>
+    apiClient.actOnAgentRun(runId, "feedback", { message }),
+  resume: (runId: string, body: AgentRunResumeRequest) =>
+    apiClient.actOnAgentRun(runId, "resume", body),
+  accept: (runId: string, body: AgentRunAcceptRequest) =>
+    apiClient.actOnAgentRun(runId, "accept", body),
+  cancel: (runId: string) => apiClient.actOnAgentRun(runId, "cancel"),
+  workers: () => apiClient.getAgentWorkers(),
 };
 
 // === Helper functions ===

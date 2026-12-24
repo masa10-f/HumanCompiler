@@ -18,6 +18,7 @@ import { QuickTaskList } from '@/components/quick-tasks'
 import { useTimelineOverview } from '@/hooks/use-timeline'
 import { getSlotKindLabel } from '@/constants/schedule'
 import { getJSTDateString, getJSTDate } from '@/lib/date-utils'
+import { AgentRunsCard } from '@/components/dashboard/agent-runs-card'
 import { DailyNotesCard } from '@/components/dashboard/daily-notes-card'
 import { InboxCard } from '@/components/dashboard/inbox-card'
 import { RecentItemShortcuts } from '@/components/dashboard/recent-item-shortcuts'
@@ -154,8 +155,9 @@ export default function DashboardPage() {
           <QuickTaskList limit={5} />
         </div>
 
-        <div className="mb-8">
+        <div className="mb-8 grid items-start gap-8 lg:grid-cols-2">
           <InboxCard />
+          <AgentRunsCard />
         </div>
 
         <div className="mb-8">
