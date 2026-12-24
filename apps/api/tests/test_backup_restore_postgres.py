@@ -26,7 +26,10 @@ from humancompiler_api.models import (
     AgentAuditLog,
     AgentChange,
     AgentProposal,
+    AgentRun,
+    AgentRunTurn,
     AgentToken,
+    AgentWorker,
     ContextNote,
     DailyPlanDocument,
     EmailNotificationLog,
@@ -355,6 +358,76 @@ def add_one_of_everything(engine: Engine) -> UUID:
             created_at=CREATED,
         )
         session.add(proposal)
+        session.flush()
+        worker = AgentWorker(
+            user_id=user_id,
+            token_id=token.id,
+            name="PC",
+            version="1.0",
+            workspaces=[{"key": "lab", "repos": ["."]}],
+            last_seen_at=CREATED,
+            created_at=CREATED,
+        )
+        session.add(worker)
+        session.flush()
+        # The repeat has the smaller id: ids do not say which run came first.
+        parent, repeat = (
+            AgentRun(
+                id=UUID(int=uuid4().int >> 1 | bit << 127),
+                user_id=user_id,
+                worker_id=worker.id,
+                workspace="lab",
+                repo=".",
+                task_id=tasks[0].id,
+                project_id=project.id,
+                proposal_id=proposal.id,
+                title="Measure",
+                spec={"instructions": "Measure it"},
+                status="review",
+                max_cost_usd=Decimal("10.00"),
+                total_cost_usd=Decimal("1.2500"),
+                base_commit="a" * 40,
+                created_at=CREATED + timedelta(hours=1 - bit),
+            )
+            for bit in (1, 0)
+        )
+        session.add(parent)
+        session.flush()
+        repeat.parent_run_id = parent.id
+        repeat.relation = "replication"
+        repeat.parent_result_shared = False
+        session.add(repeat)
+        session.flush()
+        session.add(
+            AgentRunTurn(
+                run_id=parent.id,
+                user_id=user_id,
+                seq=1,
+                kind="initial",
+                outcome="result",
+                result={"summary": "It holds"},
+                cost_usd=Decimal("1.2500"),
+                finished_at=CREATED,
+                created_at=CREATED,
+            )
+        )
+        figure_id = uuid4()
+        session.add(
+            NoteAttachment(
+                id=figure_id,
+                user_id=user_id,
+                run_id=parent.id,
+                bucket="note-attachments",
+                object_key=f"{user_id}/{figure_id}/preview.webp",
+                thumb_object_key=f"{user_id}/{figure_id}/thumb.webp",
+                byte_size=64000,
+                thumb_byte_size=13000,
+                width=1260,
+                height=800,
+                sha256="b" * 64,
+                created_at=CREATED,
+            )
+        )
         session.add(
             AgentChange(
                 user_id=user_id,
@@ -456,6 +529,26 @@ def test_a_full_backup_restores_to_the_same_rows(engine: Engine, tmp_path: Path)
 
     # Credentials and the links to them included: the database held them.
     assert all_rows(engine) == before
+
+
+@pytest.mark.parametrize("status", ["queued", "running", "waiting_job"])
+def test_a_restored_run_does_not_start(engine: Engine, tmp_path: Path, status: str):
+    add_one_of_everything(engine)
+    with Session(engine) as session:
+        run = session.exec(select(AgentRun).where(AgentRun.relation == None)).one()  # noqa: E711
+        turn = session.exec(select(AgentRunTurn)).one()
+        run.status, run.lease_id, run.lease_expires_at = status, uuid4(), CREATED
+        turn.outcome, turn.result, turn.finished_at = None, None, None
+        session.add_all([run, turn])
+        session.commit()
+        run_id = run.id
+    manager = DataBackupManager(str(tmp_path))
+    manager.restore_backup(manager.create_backup("live"))
+
+    with Session(engine) as session:
+        run = session.get_one(AgentRun, run_id)
+        assert (run.status, run.lease_id) == ("interrupted", None)
+        assert session.exec(select(AgentRunTurn)).one().outcome == "interrupted"
 
 
 def test_a_restore_onto_an_empty_database_leaves_no_credentials(

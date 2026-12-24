@@ -229,6 +229,11 @@ def agent_append_heading(agent_name: str, on: date) -> str:
     )
 
 
+def agent_result_heading(on: date) -> str:
+    """Heading block placed before the result of an agent run in a note."""
+    return f"<p><strong>エージェントの実行結果（{on.isoformat()}）</strong></p>"
+
+
 def append_html(existing: str, block: str) -> str:
     """Append a block to existing note HTML (an empty note becomes the block)."""
     if not existing.strip():

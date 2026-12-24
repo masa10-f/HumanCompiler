@@ -25,7 +25,12 @@ from apscheduler.jobstores.memory import MemoryJobStore
 from sqlalchemy.orm import selectinload
 from sqlmodel import Session, col, func, select
 
-from humancompiler_api import agent_audit, agent_changes, attachment_service
+from humancompiler_api import (
+    agent_audit,
+    agent_changes,
+    agent_run_service,
+    attachment_service,
+)
 from humancompiler_api.attachment_storage import get_attachment_storage
 from humancompiler_api.daily_digest import jst_day_start, run_daily_digest
 from humancompiler_api.database import db
@@ -242,6 +247,23 @@ async def purge_expired_agent_audit_logs():
             logger.info("Purged %s expired agent changes", changes_deleted)
     except Exception:
         logger.exception("Error in agent audit log retention")
+
+
+def _interrupt_expired_agent_runs() -> int:
+    with Session(db.get_engine()) as session:
+        return agent_run_service.interrupt_expired_runs(session)
+
+
+async def interrupt_expired_agent_runs():
+    """Mark the agent runs whose worker went silent. Never starts one again."""
+    logger.debug("Running agent run lease check...")
+
+    try:
+        count = await asyncio.to_thread(_interrupt_expired_agent_runs)
+        if count:
+            logger.info("Interrupted %s agent runs with an expired lease", count)
+    except Exception:
+        logger.exception("Error in agent run lease check")
 
 
 def _sweep_note_attachments() -> int:
@@ -533,6 +555,18 @@ def start_notification_scheduler() -> bool:
         replace_existing=True,
     )
 
+    # Agent runs whose worker has not reported for two minutes wait for the
+    # user. The first check is a minute after boot, by which time the workers
+    # have reported again after a deploy.
+    scheduler.add_job(
+        interrupt_expired_agent_runs,
+        "interval",
+        minutes=1,
+        id="agent_run_lease_check",
+        name="Interrupt agent runs with an expired lease",
+        replace_existing=True,
+    )
+
     # Delete attached images that no note has referred to for a week, and
     # those of deleted notes. Daily, and shortly after boot for the same reason
     # as the purge above.
@@ -552,7 +586,7 @@ def start_notification_scheduler() -> bool:
         "Notification scheduler started "
         "(checkout notifications: 30s, deadline emails: 5min, daily digest: 10min, "
         "triage suggestions: 1h, agent audit log retention: 1d, "
-        "note attachment cleanup: 1d)"
+        "agent run lease check: 1min, note attachment cleanup: 1d)"
     )
     return True
 

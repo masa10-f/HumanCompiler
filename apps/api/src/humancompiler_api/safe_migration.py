@@ -23,6 +23,11 @@ from humancompiler_api.models import (
     AgentAuditLog,
     AgentChange,
     AgentProposal,
+    AgentRun,
+    AgentRunOutcome,
+    AgentRunStatus,
+    AgentRunTurn,
+    AgentWorker,
     ContextNote,
     NoteAttachment,
     NoteSection,
@@ -153,9 +158,15 @@ FULL_BACKUP_MODELS: dict[str, type[SQLModel]] = {
     "goals": Goal,
     "tasks": Task,
     "context_notes": ContextNote,
+    "agent_proposals": AgentProposal,
+    # The work asked of agents and its results. The code and data a run made
+    # are on the user's PC, not here.
+    "agent_workers": AgentWorker,
+    "agent_runs": AgentRun,
+    "agent_run_turns": AgentRunTurn,
     # The records of images attached to notes: the keys of the files, which
-    # stay in the storage bucket, not their bytes. After the notes they are
-    # attached to. Without these rows the restored notes would show no image
+    # stay in the storage bucket, not their bytes. After the notes and runs they
+    # belong to. Without these rows the restored notes would show no image
     # and nothing would ever delete the files.
     "note_attachments": NoteAttachment,
     "quick_tasks": QuickTask,
@@ -171,7 +182,6 @@ FULL_BACKUP_MODELS: dict[str, type[SQLModel]] = {
     "daily_plan_documents": DailyPlanDocument,
     "weekly_notes": WeeklyNote,
     "weekly_rhythm_blocks": WeeklyRhythmBlock,
-    "agent_proposals": AgentProposal,
     "agent_changes": AgentChange,
     "agent_audit_logs": AgentAuditLog,
     "email_notification_logs": EmailNotificationLog,
@@ -184,10 +194,45 @@ FULL_BACKUP_MODELS: dict[str, type[SQLModel]] = {
 # comes back empty, as deleting a token leaves it (ON DELETE SET NULL); the
 # row keeps the agent's name or the token's prefix.
 AGENT_TOKEN_LINKS = {
+    "agent_workers": "token_id",
     "agent_proposals": "token_id",
     "agent_changes": "agent_token_id",
     "agent_audit_logs": "token_id",
 }
+
+# The states of a run in which a worker holds it or would take it.
+_LIVE_RUN_STATUSES = {
+    AgentRunStatus.QUEUED.value,
+    AgentRunStatus.RUNNING.value,
+    AgentRunStatus.WAITING_JOB.value,
+}
+
+
+def stop_restored_runs(records: dict[str, list[dict[str, Any]]]) -> None:
+    """Make the runs of a backup wait for the user, in place.
+
+    A run that was queued or running when the backup was made would otherwise
+    start on the user's PC, or be reported on under an old lease, as soon as
+    the backup is restored. The runs also go in the order they were made, so a
+    repeat comes after the run it repeats."""
+    stopped: set[str] = set()
+    runs = []
+    for run in sorted(
+        records["agent_runs"], key=lambda run: str(run.get("created_at"))
+    ):
+        run = {**run, "lease_id": None, "lease_expires_at": None}
+        if run["status"] in _LIVE_RUN_STATUSES:
+            stopped.add(str(run["id"]))
+            run["status"] = AgentRunStatus.INTERRUPTED.value
+        runs.append(run)
+    records["agent_runs"] = runs
+    records["agent_run_turns"] = [
+        {**turn, "outcome": AgentRunOutcome.INTERRUPTED.value}
+        if str(turn["run_id"]) in stopped and turn.get("outcome") is None
+        else turn
+        for turn in records["agent_run_turns"]
+    ]
+
 
 # The tables of credentials a backup leaves out. Each row is one user's.
 CREDENTIAL_TABLES = ("agent_tokens", "push_subscriptions")
@@ -287,6 +332,9 @@ class DataBackupManager:
         part of it leaves that table empty, and one made before notes or
         Runner sessions were is read as ``restore_user_data`` reads one.
 
+        An agent run that was queued or running comes back ``interrupted``: it
+        must not start on the user's PC because of a restore.
+
         The delete and the inserts are one transaction: a restore that fails
         leaves the database as it was.
 
@@ -334,6 +382,7 @@ class DataBackupManager:
                 else {**log, "work_session_id": None}
                 for log in records["logs"]
             ]
+            stop_restored_runs(records)
             user_ids = {str(user["id"]) for user in records["users"]}
 
             engine = db.get_engine()
