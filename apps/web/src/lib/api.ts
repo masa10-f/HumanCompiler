@@ -1887,7 +1887,7 @@ class ApiClient {
   }
 
   async getAgentRun(runId: string): Promise<AgentRunDetail> {
-    return this.request<AgentRunDetail>(`/api/agent-runs/${runId}`);
+    return this.request<AgentRunDetail>(`/api/agent-runs/${encodeURIComponent(runId)}`);
   }
 
   /** What a run on the task would be given to read, to show before sending. */
@@ -1914,7 +1914,7 @@ class ApiClient {
     action: "feedback" | "resume" | "accept" | "cancel",
     body?: object,
   ): Promise<AgentRunDetail> {
-    return this.request<AgentRunDetail>(`/api/agent-runs/${runId}/${action}`, {
+    return this.request<AgentRunDetail>(`/api/agent-runs/${encodeURIComponent(runId)}/${action}`, {
       method: "POST",
       ...(body && { body: JSON.stringify(body) }),
     });

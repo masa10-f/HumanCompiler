@@ -4,10 +4,10 @@
 // This file is part of HumanCompiler.
 // For commercial licensing, see COMMERCIAL-LICENSE.md or contact masa1063fuk@gmail.com
 
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 
 import { apiError, makeRun, makeWorker } from '@/hooks/__tests__/helpers/agent-run-fixtures'
-import { createWrapper } from '@/hooks/__tests__/helpers/test-utils'
+import { createTestQueryClient, createWrapper } from '@/hooks/__tests__/helpers/test-utils'
 import { RunRequestDialog } from '../run-request-dialog'
 
 const mockApi = { workers: jest.fn(), context: jest.fn(), create: jest.fn() }
@@ -28,12 +28,12 @@ const context = {
 }
 const onRequested = jest.fn()
 
-function open() {
+function open(queryClient = createTestQueryClient()) {
   render(
     <RunRequestDialog taskId="task-1" projectId="project-1" onRequested={onRequested}>
       <button type="button">依頼</button>
     </RunRequestDialog>,
-    { wrapper: createWrapper() },
+    { wrapper: createWrapper(queryClient) },
   )
   fireEvent.click(screen.getByRole('button', { name: '依頼' }))
 }
@@ -120,6 +120,53 @@ describe('RunRequestDialog', () => {
     await waitFor(() => expect(onRequested).toHaveBeenCalled())
     const [first, second] = mockApi.create.mock.calls
     expect(second).toEqual(first)
+  })
+
+  describe('when the workers are read again while the user confirms', () => {
+    const chosen = makeWorker().workspaces[0]!
+    const other = makeWorker({
+      id: 'worker-2',
+      name: 'laptop',
+      workspaces: [{ ...chosen, default_repo: 'other', repos: ['other'] }],
+    })
+
+    async function confirmThen(items: unknown[]) {
+      const queryClient = createTestQueryClient()
+      mockApi.workers.mockResolvedValue({ items: [makeWorker(), other] })
+      open(queryClient)
+      await toConfirmation()
+      mockApi.workers.mockResolvedValue({ items })
+      await act(() => queryClient.refetchQueries())
+    }
+
+    it.each([
+      ['the chosen PC is gone', [other]],
+      ['its token was revoked', [makeWorker({ connected: false }), other]],
+      ['every PC is gone', []],
+      ['the repo is gone', [makeWorker({ workspaces: [{ ...chosen, repos: ['x'] }] }), other]],
+      [
+        'its cost limit changed',
+        [makeWorker({ workspaces: [{ ...chosen, max_cost_usd_per_turn: 5 }] }), other],
+      ],
+    ])('does not send the request elsewhere: %s', async (_case, items) => {
+      await confirmThen(items)
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('選び直してください')
+      expect(screen.getByText('desktop › lab › solver')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'この内容で依頼' })).toBeDisabled()
+    })
+
+    it('still sends it to the chosen PC when that one only went offline', async () => {
+      await confirmThen([other, makeWorker({ online: false })])
+
+      press('この内容で依頼')
+      await waitFor(() => expect(mockApi.create).toHaveBeenCalled())
+      expect(mockApi.create.mock.calls[0]![0]).toMatchObject({
+        worker_id: 'worker-1',
+        workspace: 'lab',
+        repo: 'solver',
+      })
+    })
   })
 
   it('keeps what was written when it is closed', async () => {

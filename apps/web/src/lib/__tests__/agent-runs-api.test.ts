@@ -128,6 +128,11 @@ describe('agentRunsApi', () => {
     expect(lastCall()).toMatchObject({ url: '/api/agent-runs/r/cancel', method: 'POST' })
     await agentRunsApi.get('r')
     expect(lastCall().url).toBe('/api/agent-runs/r')
+    // The id comes from the address of the page.
+    await agentRunsApi.get('../agent-workers')
+    expect(lastCall().url).toBe('/api/agent-runs/..%2Fagent-workers')
+    await agentRunsApi.cancel('../x')
+    expect(lastCall().url).toBe('/api/agent-runs/..%2Fx/cancel')
     await agentRunsApi.summary()
     expect(lastCall().url).toBe('/api/agent-runs/summary')
     await agentRunsApi.context('t 1')

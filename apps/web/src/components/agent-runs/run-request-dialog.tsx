@@ -49,6 +49,23 @@ interface Place {
   workspace: AgentWorkspace;
 }
 
+/** What the user confirms: where the run works, and what the agent is given. */
+interface Confirmation {
+  place: Place;
+  repo: string;
+  preview: AgentRunContextPreview;
+}
+
+/** Whether the folder is still offered as it was when the user chose it. */
+function stillOffered({ place, repo }: Confirmation, places: Place[]): boolean {
+  const now = places.find((item) => item.id === place.id)?.workspace;
+  return (
+    now !== undefined &&
+    now.repos.includes(repo) &&
+    now.max_cost_usd_per_turn === place.workspace.max_cost_usd_per_turn
+  );
+}
+
 /** The folders a run on the project could work in. */
 function placesFor(workers: AgentWorker[] | undefined, projectId: string): Place[] {
   return (workers ?? [])
@@ -90,14 +107,16 @@ export function RunRequestDialog({
   const [repoName, setRepoName] = useState<string | null>(null);
   const [budget, setBudget] = useState<number | undefined>(undefined);
   const [withNote, setWithNote] = useState(true);
-  const [preview, setPreview] = useState<AgentRunContextPreview | null>(null);
+  // Fixed when the user goes on to confirm: the workers are read again
+  // meanwhile, and that must not move the run to another PC.
+  const [confirming, setConfirming] = useState<Confirmation | null>(null);
 
   const workersQuery = useAgentWorkers({ enabled: open });
   // Read when the user asks to see it, not from a cache: the note may have
   // just been edited.
   const loadContext = useMutation({
-    mutationFn: () => agentRunsApi.context(taskId),
-    onSuccess: setPreview,
+    mutationFn: (_target: Omit<Confirmation, 'preview'>) => agentRunsApi.context(taskId),
+    onSuccess: (preview, target) => setConfirming({ ...target, preview }),
   });
   const createRun = useCreateAgentRun();
 
@@ -115,15 +134,16 @@ export function RunRequestDialog({
     (repo === null ? 'リポジトリを選んでください。' : null) ??
     budgetProblem(budget, limit);
   const spec =
-    preview &&
+    confirming &&
     draftToSpec(draft, {
-      ...preview.context,
-      note_markdown: withNote ? preview.context.note_markdown : '',
+      ...confirming.preview.context,
+      note_markdown: withNote ? confirming.preview.context.note_markdown : '',
     });
+  const offered = confirming !== null && stillOffered(confirming, places);
   const sending = createRun.isPending;
 
   const back = () => {
-    setPreview(null);
+    setConfirming(null);
     createRun.reset();
   };
 
@@ -137,12 +157,12 @@ export function RunRequestDialog({
   };
 
   const send = () => {
-    if (!spec || !place || repo === null || sending) return;
+    if (!spec || !confirming || !offered || sending) return;
     createRun.mutate(
       {
-        worker_id: place.worker.id,
-        workspace: place.workspace.key,
-        repo,
+        worker_id: confirming.place.worker.id,
+        workspace: confirming.place.workspace.key,
+        repo: confirming.repo,
         task_id: taskId,
         ...budgetBody(budget),
         spec,
@@ -150,7 +170,7 @@ export function RunRequestDialog({
       {
         onSuccess: (run) => {
           setOpen(false);
-          setPreview(null);
+          setConfirming(null);
           setDraft(EMPTY_SPEC_DRAFT);
           setBudget(undefined);
           setWithNote(true);
@@ -212,7 +232,54 @@ export function RunRequestDialog({
   );
 
   let body: ReactNode;
-  if (workersQuery.isLoading) {
+  if (spec && confirming) {
+    body = (
+      <>
+        <dl className="grid gap-x-4 gap-y-1 rounded border p-3 text-sm sm:grid-cols-[8rem_1fr]">
+          <dt className="text-muted-foreground">作業する場所</dt>
+          <dd className="break-words">
+            {confirming.place.worker.name} › {confirming.place.workspace.key} › {confirming.repo}
+          </dd>
+          <dt className="text-muted-foreground">費用の上限</dt>
+          <dd>1回 {formatUsd(budget ?? confirming.place.workspace.max_cost_usd_per_turn)}</dd>
+        </dl>
+        <RunSpecView spec={spec} />
+        {confirming.preview.context.note_markdown.trim() && (
+          <div className="flex items-center gap-2">
+            <Checkbox
+              id={`with-note-${taskId}`}
+              checked={withNote}
+              disabled={sending}
+              onCheckedChange={(value) => setWithNote(value === true)}
+            />
+            <Label htmlFor={`with-note-${taskId}`} className="font-normal">
+              ノートを渡す
+            </Label>
+          </div>
+        )}
+        {confirming.preview.truncated && withNote && (
+          <p className="text-sm text-amber-700 dark:text-amber-400">
+            ノートが長いため、終わりの部分は渡りません。
+          </p>
+        )}
+        {!offered && (
+          <p role="alert" className="text-sm text-destructive">
+            選んだ作業場所の設定が変わりました。戻って選び直してください。
+          </p>
+        )}
+        <RunErrorText error={createRun.error} />
+        <DialogFooter className="gap-2">
+          <Button type="button" variant="outline" disabled={sending} onClick={back}>
+            戻って直す
+          </Button>
+          <Button type="button" disabled={sending || !offered} onClick={send}>
+            {sending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+            この内容で依頼
+          </Button>
+        </DialogFooter>
+      </>
+    );
+  } else if (workersQuery.isLoading) {
     body = (
       <div className="flex justify-center py-8">
         <Loader2
@@ -234,48 +301,6 @@ export function RunRequestDialog({
         に、つなぎ方があります。
       </p>
     );
-  } else if (spec && preview) {
-    body = (
-      <>
-        <dl className="grid gap-x-4 gap-y-1 rounded border p-3 text-sm sm:grid-cols-[8rem_1fr]">
-          <dt className="text-muted-foreground">作業する場所</dt>
-          <dd className="break-words">
-            {place.worker.name} › {place.workspace.key} › {repo}
-          </dd>
-          <dt className="text-muted-foreground">費用の上限</dt>
-          <dd>1回 {formatUsd(budget ?? place.workspace.max_cost_usd_per_turn)}</dd>
-        </dl>
-        <RunSpecView spec={spec} />
-        {preview.context.note_markdown.trim() && (
-          <div className="flex items-center gap-2">
-            <Checkbox
-              id={`with-note-${taskId}`}
-              checked={withNote}
-              disabled={sending}
-              onCheckedChange={(value) => setWithNote(value === true)}
-            />
-            <Label htmlFor={`with-note-${taskId}`} className="font-normal">
-              ノートを渡す
-            </Label>
-          </div>
-        )}
-        {preview.truncated && withNote && (
-          <p className="text-sm text-amber-700 dark:text-amber-400">
-            ノートが長いため、終わりの部分は渡りません。
-          </p>
-        )}
-        <RunErrorText error={createRun.error} />
-        <DialogFooter className="gap-2">
-          <Button type="button" variant="outline" disabled={sending} onClick={back}>
-            戻って直す
-          </Button>
-          <Button type="button" disabled={sending} onClick={send}>
-            {sending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-            この内容で依頼
-          </Button>
-        </DialogFooter>
-      </>
-    );
   } else {
     body = (
       <>
@@ -287,7 +312,7 @@ export function RunRequestDialog({
             type="button"
             disabled={problem !== null || loadContext.isPending}
             title={problem ?? undefined}
-            onClick={() => loadContext.mutate()}
+            onClick={() => repo !== null && loadContext.mutate({ place, repo })}
           >
             {loadContext.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
             渡す内容を確認
