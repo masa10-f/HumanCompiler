@@ -60,6 +60,7 @@ from humancompiler_api.agent_run_models import (
     WorkerWorkspace,
 )
 from humancompiler_api.agent_write_service import OwnedNoteTarget
+from humancompiler_api.config import settings
 from humancompiler_api.models import (
     AgentChange,
     AgentChangeAction,
@@ -99,6 +100,7 @@ LEASE = timedelta(seconds=120)
 # A worker not heard from for this long is shown as offline.
 ONLINE_WINDOW = timedelta(seconds=60)
 SUMMARY_LATEST = 3
+EXCERPT_MAX = 120
 
 LEASED = (AgentRunStatus.RUNNING.value, AgentRunStatus.WAITING_JOB.value)
 CLOSED = (AgentRunStatus.DONE.value, AgentRunStatus.CANCELLED.value)
@@ -506,6 +508,18 @@ def _run_note_target(session: Session, user_id: UUID, run: AgentRun) -> OwnedNot
     )
 
 
+def _check_image_limit(session: Session, target: NoteTarget, added: int) -> None:
+    """Refuse figures that would take the item's notes over the image limit."""
+    limit = settings.attachment_max_per_note
+    over = attachment_service.shown_images(session, target) + added - limit
+    if added and over > 0:
+        raise _unprocessable(
+            f"The note can show at most {limit} images; "
+            f"leave out {min(over, added)} of the "
+            f"{added} figures"
+        )
+
+
 def _write_result_note(
     session: Session, user_id: UUID, run: AgentRun, markdown: str, now: datetime
 ) -> None:
@@ -533,6 +547,7 @@ def _write_result_note(
             )
             .with_for_update()
         ).all()
+        _check_image_limit(session, target.target, len(figures))
         for figure in figures:
             figure.note_id = note.id
             session.add(figure)
@@ -693,11 +708,17 @@ def _summaries(session: Session, *conditions: Any, order: Any = None) -> Any:
     return query.order_by(*order) if order else query
 
 
+def _excerpt(spec: dict[str, Any]) -> str:
+    """The first line of the instructions: runs on one task share its title."""
+    return str(spec.get("instructions", "")).strip().partition("\n")[0][:EXCERPT_MAX]
+
+
 def _summary(row: Any) -> RunSummary:
     run, worker_name, task_title, task_goal_id, project_title = row
     return RunSummary(
         id=run.id,
         title=run.title,
+        excerpt=_excerpt(run.spec),
         status=AgentRunStatus(run.status),
         worker_id=run.worker_id,
         worker_name=worker_name,
