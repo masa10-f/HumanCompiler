@@ -232,6 +232,34 @@ def _store(
     return attachment
 
 
+def _item_notes(target: NoteTarget) -> Any:
+    """The ids of the item's overview and log: an image may be shown in either."""
+    notes = select(ContextNote.id)
+    if target.project_id is not None:
+        return notes.where(ContextNote.project_id == target.project_id)
+    if target.goal_id is not None:
+        return notes.where(ContextNote.goal_id == target.goal_id)
+    return notes.where(ContextNote.task_id == target.task_id)
+
+
+def shown_images(session: Session, target: NoteTarget) -> int:
+    """How many images count towards the item's limit.
+
+    Those its notes show, and uploads so recent that the note may not have been
+    saved with them yet: without those, uploading many images before the first
+    save would pass the limit. The limit is for the overview and the log
+    together, which one page shows."""
+    return session.exec(
+        select(func.count())
+        .select_from(NoteAttachment)
+        .where(
+            col(NoteAttachment.note_id).in_(_item_notes(target)),
+            col(NoteAttachment.detached_at).is_(None)
+            | (col(NoteAttachment.created_at) > datetime.now(UTC) - PENDING_WINDOW),
+        )
+    ).one()
+
+
 def create_attachment(
     session: Session,
     storage: AttachmentStorage,
@@ -267,14 +295,7 @@ def create_attachment(
         note = proposal_service.lock_note(session, target)
         if note is None:
             note = proposal_service.create_note(session, user_id, target)
-        # The item's overview and log: an image may be shown in either.
-        item_notes = select(ContextNote.id)
-        if target.project_id is not None:
-            item_notes = item_notes.where(ContextNote.project_id == target.project_id)
-        elif target.goal_id is not None:
-            item_notes = item_notes.where(ContextNote.goal_id == target.goal_id)
-        else:
-            item_notes = item_notes.where(ContextNote.task_id == target.task_id)
+        item_notes = _item_notes(target)
 
         # Locked, so the cleanup job cannot delete it while it is handed out
         # (and if the job got there first, the row is gone and a new one is
@@ -303,20 +324,7 @@ def create_attachment(
             session.refresh(existing)
             return existing, True
 
-        # Images the item's notes show, and uploads so recent that the note
-        # may not have been saved with them yet: without those, uploading many
-        # images before the first save would pass the limit. The limit is for
-        # the overview and the log together, which one page shows.
-        now = datetime.now(UTC)
-        shown = session.exec(
-            select(func.count())
-            .select_from(NoteAttachment)
-            .where(
-                col(NoteAttachment.note_id).in_(item_notes),
-                col(NoteAttachment.detached_at).is_(None)
-                | (col(NoteAttachment.created_at) > now - PENDING_WINDOW),
-            )
-        ).one()
+        shown = shown_images(session, target)
         if shown >= settings.attachment_max_per_note:
             raise _unprocessable(
                 f"The note already has {settings.attachment_max_per_note} images, "

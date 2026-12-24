@@ -318,6 +318,7 @@ class RunSummary(BaseModel):
 
     id: UUID
     title: str
+    excerpt: str
     status: AgentRunStatus
     worker_id: UUID
     worker_name: str

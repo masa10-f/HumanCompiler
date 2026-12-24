@@ -21,6 +21,7 @@ from humancompiler_api.attachment_storage import (
     get_attachment_storage,
 )
 from humancompiler_api.auth import AuthUser, get_current_user
+from humancompiler_api.config import settings
 from humancompiler_api.database import get_session
 from humancompiler_api.main import app
 from humancompiler_api.models import (
@@ -233,6 +234,7 @@ def test_a_run_goes_from_the_request_to_the_note(
     run = make_run(worker, task)
     assert run["status"] == "queued"
     assert run["title"] == "Task"
+    assert run["excerpt"] == "誤差を測る"
     assert run["repo"] == "simulation"
     assert run["branch"] == f"hc/run-{run['id'][:8]}"
     assert run["max_cost_usd"] == 10
@@ -1018,6 +1020,48 @@ def test_figures_wait_with_the_run_and_go_to_the_note(
     assert [str(row.id) for row in session.exec(select(NoteAttachment)).all()] == [
         kept.json()["id"]
     ]
+
+
+def test_figures_over_the_notes_limit_change_nothing(
+    session: Session,
+    worker: Worker,
+    task: Task,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    run_id = make_run(worker, task)["id"]
+    claimed = worker.claim()
+    first, second = (
+        worker.figure(claimed, image_bytes(color=(shade, 2, 3)), "図").json()
+        for shade in (1, 200)
+    )
+    worker.finish(claimed, outcome="result", result=RESULT)
+    # A run may hold as many images as a note: this note has less room.
+    monkeypatch.setattr(settings, "attachment_max_per_note", 1)
+    text = f"結果\n\n{first['markdown']}\n\n{second['markdown']}"
+
+    refused = act(run_id, "accept", note_markdown=text)
+    assert refused.status_code == 422
+    assert refused.json()["detail"] == (
+        "The note can show at most 1 images; leave out 1 of the 2 figures"
+    )
+    session.expire_all()
+    assert session.exec(select(ContextNote)).all() == []
+    assert {row.note_id for row in session.exec(select(NoteAttachment)).all()} == {None}
+    assert detail(run_id)["status"] == "review"
+
+    fewer = text.replace(second["markdown"], "")
+    assert act(run_id, "accept", note_markdown=fewer).json()["status"] == "done"
+
+    # A full note takes no more figures, and still takes a result without one.
+    run_id = make_run(worker, task)["id"]
+    claimed = worker.claim()
+    third = worker.figure(claimed, image_bytes(color=(90, 2, 3)), "図").json()
+    worker.finish(claimed, outcome="result", result=RESULT)
+    full = act(run_id, "accept", note_markdown=third["markdown"])
+    assert full.status_code == 422
+    # Shown again from the log, the first figure is not a new one.
+    again = act(run_id, "accept", note_markdown=first["markdown"])
+    assert again.json()["status"] == "done"
 
 
 def test_a_figure_needs_a_caption_and_an_image(worker: Worker, task: Task):
