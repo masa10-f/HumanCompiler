@@ -9,6 +9,7 @@ from sqlmodel import Session, select
 
 from humancompiler_api.main import app
 from humancompiler_api.models import (
+    Commitment,
     User,
     Project,
     Goal,
@@ -474,6 +475,35 @@ class TestTimelineRouter:
         idle = tasks_by_id[str(idle_task.id)]
         assert idle["first_logged_at"] is None
         assert idle["last_logged_at"] is None
+
+    def test_timeline_exposes_commitment(
+        self, client: TestClient, test_session: Session
+    ):
+        """Goals and tasks carry their own commitment, required by default"""
+        user = create_test_user(test_session)
+        project = create_test_project(test_session, user.id)
+        goal = create_test_goal(test_session, project.id)
+        create_test_task(test_session, goal.id, title="Default")
+        extra = create_test_task(test_session, goal.id, title="Extra")
+        extra.commitment = Commitment.OPTIONAL
+        goal.commitment = Commitment.STRETCH
+        test_session.add_all([goal, extra])
+        test_session.commit()
+
+        app.dependency_overrides[get_current_user] = lambda: AuthUser(
+            user_id=str(user.id), email=user.email
+        )
+        app.dependency_overrides[get_session] = lambda: test_session
+
+        response = client.get(f"/api/timeline/projects/{project.id}")
+
+        assert response.status_code == 200
+        goal_data = response.json()["goals"][0]
+        assert goal_data["commitment"] == "stretch"
+        assert {task["title"]: task["commitment"] for task in goal_data["tasks"]} == {
+            "Default": "required",
+            "Extra": "optional",
+        }
 
     def test_timeline_weekly_hours_from_triage_settings(
         self, client: TestClient, test_session: Session

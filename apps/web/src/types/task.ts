@@ -3,6 +3,7 @@
  * @description タスクの状態管理、作業種別、依存関係などを定義
  */
 
+import type { Commitment } from './commitment';
 import type { ProjectStatus } from './project';
 
 /**
@@ -74,6 +75,8 @@ export interface Task {
   work_type?: WorkType;
   /** 優先度 (1:最高 〜 5:最低) */
   priority: number;
+  /** 区分（必須・任意・ストレッチ） */
+  commitment?: Commitment;
   /** 所属ゴールID */
   goal_id: string;
   /** 作成日時 (ISO 8601形式) */
@@ -101,6 +104,8 @@ export interface TaskCreate {
   work_type?: WorkType;
   /** 優先度 (1:最高 〜 5:最低、デフォルト:3) */
   priority?: number;
+  /** 区分（デフォルト: required） */
+  commitment?: Commitment;
   /** 所属ゴールID */
   goal_id: string;
 }
@@ -122,6 +127,8 @@ export interface TaskUpdate {
   work_type?: WorkType;
   /** 優先度 (1:最高 〜 5:最低) */
   priority?: number;
+  /** 区分 */
+  commitment?: Commitment;
   /** 移動先ゴールID */
   goal_id?: string;
 }

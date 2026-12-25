@@ -16,8 +16,9 @@ import {
 } from '@/lib/timeline/chart-layout'
 import { estimateTextWidth, fitText, formatJstDate } from '@/lib/timeline/geometry'
 import { deadlineOf } from '@/lib/timeline/schedule'
-import type { ScheduledGoal, Span } from '@/lib/timeline/types'
+import type { Commitment, ScheduledGoal, Span } from '@/lib/timeline/types'
 import { formatHours } from '@/lib/timeline/utils'
+import { commitmentLabels } from '@/types/commitment'
 import type { TimelinePalette } from './timeline-palette'
 
 export interface ChartFocus {
@@ -53,6 +54,55 @@ function rowFill(
   if (focus.selectedId === row.goal.id) return palette.rowSelected
   if (focus.hoveredId === row.goal.id) return palette.rowHover
   return row.index % 2 === 1 ? palette.rowAlt : palette.background
+}
+
+/** Outline of projected work: solid when required, more broken the less firm it is. */
+export const COMMITMENT_DASH: Record<Commitment, string | undefined> = {
+  required: undefined,
+  optional: '5 3',
+  stretch: '1.5 2.5',
+}
+
+const tagWidth = (commitment: Commitment) =>
+  estimateTextWidth(commitmentLabels[commitment], 9.5) + 10
+
+/** "任意" / "ストレッチ" tag, right-aligned at `right`. */
+function CommitmentTag({
+  commitment,
+  right,
+  cy,
+  palette,
+}: {
+  commitment: Commitment
+  right: number
+  cy: number
+  palette: TimelinePalette
+}) {
+  const width = tagWidth(commitment)
+  return (
+    <g>
+      <rect
+        x={right - width}
+        y={cy - 7.5}
+        width={width}
+        height={15}
+        rx={4}
+        fill={palette.background}
+        stroke={palette.plannedStroke}
+        strokeDasharray={COMMITMENT_DASH[commitment]}
+      />
+      <text
+        x={right - width / 2}
+        y={cy + 3.5}
+        textAnchor="middle"
+        fontSize={9.5}
+        fontWeight={600}
+        fill={palette.textMuted}
+      >
+        {commitmentLabels[commitment]}
+      </text>
+    </g>
+  )
 }
 
 const PHASE_LABEL = { done: '完了', active: '進行中', planned: '未着手' } as const
@@ -354,6 +404,8 @@ export function ChartLabels({ layout, palette, focus, interaction }: LayerProps)
             task.status === 'completed'
               ? formatHours(task.estimateHours)
               : `残り ${formatHours(task.remainingHours)}`
+          const titleRight = width - (showTaskHours ? 84 : 12)
+          const tagSpace = task.isExtra ? tagWidth(task.commitment) + 6 : 0
           return (
             <g key={row.key} opacity={dimmed ? 0.35 : 1} {...rowHandlers(interaction, row.goal.id)}>
               <rect x={0} y={row.y} width={width} height={row.height} fill={palette.taskRow} />
@@ -366,8 +418,11 @@ export function ChartLabels({ layout, palette, focus, interaction }: LayerProps)
                 fill={task.status === 'completed' ? palette.textMuted : palette.text}
                 textDecoration={task.status === 'cancelled' ? 'line-through' : undefined}
               >
-                {fitText(task.title, width - 66 - (showTaskHours ? 84 : 12), 12)}
+                {fitText(task.title, titleRight - 66 - tagSpace, 12)}
               </text>
+              {task.isExtra && (
+                <CommitmentTag commitment={task.commitment} right={titleRight} cy={cy} palette={palette} />
+              )}
               {showTaskHours && <text
                 x={width - 14}
                 y={cy + 4}
@@ -387,13 +442,14 @@ export function ChartLabels({ layout, palette, focus, interaction }: LayerProps)
         const summary = goalSummaryText(goal)
         const metaWidth = width - 48 - 14
         const rawDueText = goal.delayDays > 0
-          ? ` · ${goal.delayDays}日遅れ${goal.phase === 'done' ? 'で完了' : '見込み'}`
+          ? ` · ${goal.delayDays}日遅れ${goal.isWorkDone ? 'で完了' : '見込み'}`
           : goal.dueDate && goal.phase !== 'done'
             ? ` · 期限 ${formatJstDate(goal.dueDate)}`
             : ''
         // Keep the due/late note only when the summary still has room.
         const dueText =
           metaWidth - estimateTextWidth(rawDueText, 11) >= 90 ? rawDueText : ''
+        const tagSpace = goal.commitment === 'required' ? 0 : tagWidth(goal.commitment) + 6
         const summaryText = fitText(summary, metaWidth - estimateTextWidth(dueText, 11), 11)
         return (
           <g
@@ -434,8 +490,11 @@ export function ChartLabels({ layout, palette, focus, interaction }: LayerProps)
             )}
             <StatusIcon goal={goal} palette={palette} cx={36} cy={row.y + 18} />
             <text x={50} y={row.y + 22} fontSize={13} fontWeight={600} fill={palette.text}>
-              {fitText(goal.title, width - 50 - 14, 13)}
+              {fitText(goal.title, width - 50 - 14 - tagSpace, 13)}
             </text>
+            {goal.commitment !== 'required' && (
+              <CommitmentTag commitment={goal.commitment} right={width - 14} cy={row.y + 17.5} palette={palette} />
+            )}
             <text x={50} y={row.y + 38} fontSize={11} fill={palette.textMuted}>
               {summaryText}
               {dueText && (
@@ -476,6 +535,7 @@ function SpanRect({
   height,
   fill,
   stroke,
+  dash,
   radius,
 }: {
   span: Span
@@ -484,6 +544,7 @@ function SpanRect({
   height: number
   fill: string
   stroke?: string
+  dash?: string
   radius: number
 }) {
   const x0 = layout.scale.x(span.start)
@@ -499,6 +560,7 @@ function SpanRect({
       fill={fill}
       stroke={stroke}
       strokeWidth={stroke ? 1 : undefined}
+      strokeDasharray={dash}
     />
   )
 }
@@ -525,7 +587,12 @@ function GoalBar({ row, layout, palette }: { row: GoalRow; layout: ChartLayout; 
   const deadlineColor = isLate ? palette.late : palette.textSubtle
 
   const actualFill = goal.phase === 'done' ? palette.done : palette.active
-  const plannedFill = goal.phase === 'active' ? palette.activeSoft : palette.plannedSoft
+  const plannedFill =
+    goal.commitment !== 'required'
+      ? palette.background
+      : goal.phase === 'active'
+        ? palette.activeSoft
+        : palette.plannedSoft
   const plannedStroke = isLate
     ? palette.late
     : goal.phase === 'active'
@@ -553,11 +620,33 @@ function GoalBar({ row, layout, palette }: { row: GoalRow; layout: ChartLayout; 
     }
   }
 
-  const endX = x(goal.end) + (isMilestone ? 10 : 8)
-  const endLabel =
+  const extras = goal.extras.flatMap((extra) =>
+    extra.planned ? [{ commitment: extra.commitment, span: extra.planned }] : [],
+  )
+  const lateLabel = `+${goal.delayDays}日`
+  const latePillWidth = estimateTextWidth(lateLabel, 10) + 12
+  const finishLabel =
     goal.phase === 'done'
       ? `${formatJstDate(goal.finish)} 完了${goal.finishIsEstimated ? '（推定）' : ''}`
-      : `〜${formatJstDate(goal.finish)}`
+      : goal.isWorkDone
+        ? `${commitmentLabels[goal.commitment]}分 ${formatJstDate(goal.finish)} 完了${goal.finishIsEstimated ? '（推定）' : ''}`
+        : `〜${formatJstDate(goal.finish)}`
+  // Recorded work on extras can run past the finish of the goal's own work.
+  const ownEnd =
+    goal.actual && goal.actual.end > goal.finish ? goal.actual.end : goal.finish
+  // The goal's own finish goes right after its bar. When its extras leave no
+  // room there, one label after the last bar gives both dates.
+  const finishX = x(ownEnd) + (isMilestone ? 10 : 8)
+  const finishWidth =
+    estimateTextWidth(finishLabel, 10.5) + (isLate ? 6 + latePillWidth : 0)
+  const lastExtra = extras[extras.length - 1]
+  const extrasLabel = lastExtra
+    ? `${commitmentLabels[lastExtra.commitment]}込み 〜${formatJstDate(lastExtra.span.end)}`
+    : null
+  const finishFits = !extras[0] || finishX + finishWidth + 6 <= x(extras[0].span.start)
+  const extrasX = x(goal.end) + 8
+  const endX = finishFits ? finishX : extrasX
+  const endLabel = finishFits || !extrasLabel ? finishLabel : `${finishLabel} · ${extrasLabel}`
   const endLabelWidth = estimateTextWidth(endLabel, 10.5)
 
   return (
@@ -609,8 +698,44 @@ function GoalBar({ row, layout, palette }: { row: GoalRow; layout: ChartLayout; 
           height={CHART.barHeight}
           fill={plannedFill}
           stroke={plannedStroke}
+          dash={COMMITMENT_DASH[goal.commitment]}
           radius={5}
         />
+      )}
+      {extras.map((extra, index) => {
+        const previousEnd = extras[index - 1]?.span.end ?? ownEnd
+        const lineStart = index === 0 && finishFits ? finishX + finishWidth + 4 : x(previousEnd)
+        return (
+          <g key={extra.commitment} data-extra={extra.commitment}>
+            {x(extra.span.start) - lineStart > 3 && (
+              <line
+                x1={lineStart}
+                y1={cy}
+                x2={x(extra.span.start)}
+                y2={cy}
+                stroke={palette.plannedStroke}
+                strokeWidth={1.5}
+                strokeDasharray="1.5 3"
+                strokeLinecap="round"
+              />
+            )}
+            <SpanRect
+              span={extra.span}
+              layout={layout}
+              y={top}
+              height={CHART.barHeight}
+              fill={palette.background}
+              stroke={palette.plannedStroke}
+              dash={COMMITMENT_DASH[extra.commitment]}
+              radius={5}
+            />
+          </g>
+        )
+      })}
+      {finishFits && extrasLabel && (
+        <text x={extrasX} y={cy + 4} fontSize={10.5} fill={palette.textMuted}>
+          {extrasLabel}
+        </text>
       )}
       {isMilestone && goal.planned && (
         <Diamond x={x(goal.planned.start)} y={cy} size={7} fill={palette.plannedSoft} stroke={plannedStroke} />
@@ -628,7 +753,7 @@ function GoalBar({ row, layout, palette }: { row: GoalRow; layout: ChartLayout; 
           <rect
             x={endX + endLabelWidth + 6}
             y={cy - 8}
-            width={estimateTextWidth(`+${goal.delayDays}日`, 10) + 12}
+            width={latePillWidth}
             height={16}
             rx={8}
             fill={palette.lateSoft}
@@ -640,7 +765,7 @@ function GoalBar({ row, layout, palette }: { row: GoalRow; layout: ChartLayout; 
             fontWeight={700}
             fill={palette.late}
           >
-            {`+${goal.delayDays}日`}
+            {lateLabel}
           </text>
         </g>
       )}
@@ -679,7 +804,14 @@ function TaskBar({ row, layout, palette }: { row: TaskRow; layout: ChartLayout; 
         layout={layout}
         y={top}
         height={CHART.taskBarHeight}
-        fill={task.status === 'in_progress' ? palette.activeSoft : palette.plannedSoft}
+        fill={
+          task.commitment !== 'required'
+            ? palette.background
+            : task.status === 'in_progress'
+              ? palette.activeSoft
+              : palette.plannedSoft
+        }
+        dash={COMMITMENT_DASH[task.commitment]}
         stroke={task.isLate ? palette.late : task.status === 'in_progress' ? palette.activeStroke : palette.plannedStroke}
         radius={3}
       />,

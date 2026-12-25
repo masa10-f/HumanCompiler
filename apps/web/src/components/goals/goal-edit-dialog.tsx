@@ -35,6 +35,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { CommitmentFormItem } from '@/components/ui/commitment-select';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
@@ -47,11 +48,13 @@ import { GitBranch, Trash2, Plus } from 'lucide-react';
 import type { Goal } from '@/types/goal';
 import { toJSTDateInputValue, toJSTStartOfDayISOString } from '@/lib/date-utils';
 import { goalDueDateSchema } from '@/lib/validations/goal';
+import { COMMITMENTS } from '@/types/commitment';
 
 const goalFormSchema = z.object({
   title: z.string().min(1, '必須項目です').max(100, '100文字以内で入力してください'),
   description: z.string().max(500, '500文字以内で入力してください').optional(),
   due_date: goalDueDateSchema,
+  commitment: z.enum(COMMITMENTS),
 });
 
 type GoalFormData = z.infer<typeof goalFormSchema>;
@@ -140,6 +143,7 @@ export function GoalEditDialog({ goal, children }: GoalEditDialogProps) {
       title: goal.title,
       description: goal.description || '',
       due_date: toJSTDateInputValue(goal.due_date),
+      commitment: goal.commitment ?? 'required',
     },
   });
 
@@ -149,6 +153,7 @@ export function GoalEditDialog({ goal, children }: GoalEditDialogProps) {
       title: goal.title,
       description: goal.description || '',
       due_date: toJSTDateInputValue(goal.due_date),
+      commitment: goal.commitment ?? 'required',
     });
   }, [goal, form]);
 
@@ -160,6 +165,7 @@ export function GoalEditDialog({ goal, children }: GoalEditDialogProps) {
           title: data.title,
           description: data.description || undefined,
           due_date: data.due_date ? toJSTStartOfDayISOString(data.due_date) : null,
+          commitment: data.commitment,
         }
       });
 
@@ -259,6 +265,13 @@ export function GoalEditDialog({ goal, children }: GoalEditDialogProps) {
                       </FormControl>
                       <FormMessage />
                     </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="commitment"
+                  render={({ field }) => (
+                    <CommitmentFormItem value={field.value} onChange={field.onChange} />
                   )}
                 />
                 <div className="flex justify-end space-x-2 pt-4">

@@ -53,9 +53,11 @@ from humancompiler_api.agent_write_models import (
 from humancompiler_api.mcp_server import guarded_call, mcp_server
 from humancompiler_api.mcp_tools_read import _note_payload, _utc_iso
 from humancompiler_api.models import (
+    COMMITMENT_DESCRIPTION,
     AgentChange,
     AgentProposal,
     AgentScope,
+    Commitment,
     GoalStatus,
     LogResponse,
     TaskStatus,
@@ -122,6 +124,12 @@ ExpectedUpdatedAt = Annotated[
 ]
 
 
+CommitmentArg = Annotated[Commitment, Field(description=COMMITMENT_DESCRIPTION)]
+CommitmentUpdateArg = Annotated[
+    Commitment | None, Field(description=COMMITMENT_DESCRIPTION)
+]
+
+
 # --- Goals ------------------------------------------------------------------------
 
 
@@ -139,12 +147,13 @@ async def create_goal(
     ctx: Context,
     description: Description | MISSING = MISSING,
     due_date: DueDateArg | MISSING = MISSING,
+    commitment: CommitmentArg | MISSING = MISSING,
 ) -> CallToolResult:
     def run(session: Session, principal: AgentPrincipal) -> dict[str, Any]:
         data = AgentGoalCreate(
             project_id=project_id,
             title=title,
-            **_sent(description=description, due_date=due_date),
+            **_sent(description=description, due_date=due_date, commitment=commitment),
         )
         goal = agent_write_service.create_goal(session, principal, data)
         return {"goal": _goal(session, principal, goal.id)}
@@ -175,12 +184,17 @@ async def update_goal(
     due_date: DueDateArg | MISSING = MISSING,
     status: Annotated[GoalStatus | None, Field(description="Cannot be null.")]
     | MISSING = MISSING,
+    commitment: CommitmentUpdateArg | MISSING = MISSING,
 ) -> CallToolResult:
     def run(session: Session, principal: AgentPrincipal) -> dict[str, Any]:
         data = AgentGoalUpdate(
             expected_updated_at=expected_updated_at,
             **_sent(
-                title=title, description=description, due_date=due_date, status=status
+                title=title,
+                description=description,
+                due_date=due_date,
+                status=status,
+                commitment=commitment,
             ),
         )
         agent_write_service.update_goal(session, principal, goal_id, data)
@@ -228,6 +242,7 @@ async def create_task(
         Field(description="Defaults to light_work. Cannot be null."),
     ]
     | MISSING = MISSING,
+    commitment: CommitmentArg | MISSING = MISSING,
     depends_on: Annotated[
         list[UUID],
         Field(
@@ -247,6 +262,7 @@ async def create_task(
                 due_date=due_date,
                 priority=priority,
                 work_type=work_type,
+                commitment=commitment,
                 depends_on=depends_on,
             ),
         )
@@ -290,6 +306,7 @@ async def update_task(
     | MISSING = MISSING,
     work_type: Annotated[WorkType | None, Field(description="Cannot be null.")]
     | MISSING = MISSING,
+    commitment: CommitmentUpdateArg | MISSING = MISSING,
     goal_id: Annotated[
         UUID | None,
         Field(description="Move the task to another goal (destructive)."),
@@ -306,6 +323,7 @@ async def update_task(
                 status=status,
                 priority=priority,
                 work_type=work_type,
+                commitment=commitment,
                 goal_id=goal_id,
             ),
         )

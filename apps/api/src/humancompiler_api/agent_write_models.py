@@ -18,7 +18,13 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from humancompiler_api.models import GoalStatus, TaskStatus, WorkType
+from humancompiler_api.models import (
+    COMMITMENT_DESCRIPTION,
+    Commitment,
+    GoalStatus,
+    TaskStatus,
+    WorkType,
+)
 from humancompiler_api.proposal_payloads import DueDate, NoteSectionName
 
 Hours = Annotated[Decimal, Field(gt=0, max_digits=5, decimal_places=2)]
@@ -97,15 +103,23 @@ class AgentGoalCreate(_AgentWrite):
     title: str = Field(min_length=1, max_length=200)
     description: str | None = Field(default=None, max_length=1000)
     due_date: DueDate = None
+    commitment: Commitment = Field(
+        default=Commitment.REQUIRED, description=COMMITMENT_DESCRIPTION
+    )
 
 
 class AgentGoalUpdate(_AgentUpdate):
-    NOT_NULLABLE: ClassVar[frozenset[str]] = frozenset({"title", "status"})
+    NOT_NULLABLE: ClassVar[frozenset[str]] = frozenset(
+        {"title", "status", "commitment"}
+    )
 
     title: str | None = Field(default=None, min_length=1, max_length=200)
     description: str | None = Field(default=None, max_length=1000)
     due_date: DueDate = None
     status: GoalStatus | None = None
+    commitment: Commitment | None = Field(
+        default=None, description=COMMITMENT_DESCRIPTION
+    )
 
 
 class AgentTaskCreate(_AgentWrite):
@@ -123,6 +137,9 @@ class AgentTaskCreate(_AgentWrite):
     )
     work_type: WorkType = Field(
         default=WorkType.LIGHT_WORK, description="Cannot be null."
+    )
+    commitment: Commitment = Field(
+        default=Commitment.REQUIRED, description=COMMITMENT_DESCRIPTION
     )
     depends_on: list[UUID] = Field(
         default_factory=list,
@@ -154,6 +171,7 @@ class AgentTaskUpdate(_AgentUpdate):
             "status",
             "priority",
             "work_type",
+            "commitment",
             "goal_id",
         }
     )
@@ -166,6 +184,9 @@ class AgentTaskUpdate(_AgentUpdate):
         default=None, description="1 (highest) to 5 (lowest). Cannot be null."
     )
     work_type: WorkType | None = Field(default=None, description="Cannot be null.")
+    commitment: Commitment | None = Field(
+        default=None, description=COMMITMENT_DESCRIPTION
+    )
     goal_id: UUID | None = Field(
         default=None, description="Move the task to another goal (destructive)."
     )

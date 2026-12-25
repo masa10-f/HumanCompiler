@@ -45,6 +45,8 @@ WORK_TYPE_LABELS = {
     "study": "学習",
     "focused_work": "集中作業",
 }
+# Only what is not required is worth a mention.
+COMMITMENT_LABELS = {"optional": "任意", "stretch": "ストレッチ"}
 PROJECT_STATUS_LABELS = {
     **TASK_STATUS_LABELS,
     ProjectStatus.PAUSED.value: "一時停止",
@@ -535,6 +537,8 @@ class _ContextExportBuilder:
         facts = [f"ステータス: {_status_label(goal.status)}"]
         if goal.due_date:
             facts.append(f"期限: {_jst_date(goal.due_date)}")
+        if goal.commitment in COMMITMENT_LABELS:
+            facts.append(f"区分: {COMMITMENT_LABELS[goal.commitment]}")
         effort = f"見積: {_hours(goal.estimate_hours)}"
         if section.actual_minutes:
             effort += f" ／ 実績: {_minutes_to_hours(section.actual_minutes)}"
@@ -590,6 +594,8 @@ class _ContextExportBuilder:
                 ]
             )
         ]
+        if task.commitment in COMMITMENT_LABELS:
+            facts.append(f"区分: {COMMITMENT_LABELS[task.commitment]}")
         effort = f"見積: {_hours(task.estimate_hours)}"
         actual = actual_minutes.get(task.id, 0) if task.id else 0
         if actual:

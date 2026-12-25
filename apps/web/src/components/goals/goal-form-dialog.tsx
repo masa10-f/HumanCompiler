@@ -21,6 +21,7 @@ import {
   FormLabel,
   FormMessage,
 } from '@/components/ui/form';
+import { CommitmentFormItem } from '@/components/ui/commitment-select';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
@@ -28,11 +29,13 @@ import { useCreateGoal } from '@/hooks/use-goals-query';
 import { toast } from '@/hooks/use-toast';
 import { toJSTStartOfDayISOString } from '@/lib/date-utils';
 import { goalDueDateSchema } from '@/lib/validations/goal';
+import { COMMITMENTS } from '@/types/commitment';
 
 const goalFormSchema = z.object({
   title: z.string().min(1, '必須項目です').max(100, '100文字以内で入力してください'),
   description: z.string().max(500, '500文字以内で入力してください').optional(),
   due_date: goalDueDateSchema,
+  commitment: z.enum(COMMITMENTS),
 });
 
 type GoalFormData = z.infer<typeof goalFormSchema>;
@@ -61,6 +64,7 @@ export function GoalFormDialog({ projectId, children }: GoalFormDialogProps) {
       title: '',
       description: '',
       due_date: '',
+      commitment: 'required',
     },
   });
 
@@ -70,6 +74,7 @@ export function GoalFormDialog({ projectId, children }: GoalFormDialogProps) {
         title: data.title,
         description: data.description || undefined,
         due_date: data.due_date ? toJSTStartOfDayISOString(data.due_date) : undefined,
+        commitment: data.commitment,
         project_id: projectId,
       });
 
@@ -149,6 +154,13 @@ export function GoalFormDialog({ projectId, children }: GoalFormDialogProps) {
                   </FormControl>
                   <FormMessage />
                 </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name="commitment"
+              render={({ field }) => (
+                <CommitmentFormItem value={field.value} onChange={field.onChange} />
               )}
             />
             <div className="flex justify-end space-x-2 pt-4">

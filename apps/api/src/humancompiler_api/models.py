@@ -40,6 +40,11 @@ GOAL_DUE_DATE_DESCRIPTION = (
     "Goal deadline in ISO 8601 format. Date-only values are interpreted as "
     "00:00 JST; datetime values must include a timezone offset."
 )
+COMMITMENT_DESCRIPTION = (
+    "required (counts toward the project's projected completion), optional "
+    "(nice to have, planned after the required work) or stretch (planned last). "
+    "A task is at most as firm as its goal. Cannot be null."
+)
 GOAL_DUE_DATE_ONLY_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 # Plain text a task can be created with; it becomes the task's note.
 TASK_NOTE_TEXT_MAX_LENGTH = 20000
@@ -87,6 +92,19 @@ class GoalStatus(StrEnum):
     IN_PROGRESS = "in_progress"
     COMPLETED = "completed"
     CANCELLED = "cancelled"
+
+
+class Commitment(StrEnum):
+    """How firmly a goal or task belongs to the project's plan.
+
+    Only required work counts toward the projected completion on the timeline;
+    optional work comes after it and stretch work comes last. A task inside an
+    optional or stretch goal is at most as firm as its goal.
+    """
+
+    REQUIRED = "required"
+    OPTIONAL = "optional"
+    STRETCH = "stretch"
 
 
 class WorkType(StrEnum):
@@ -333,6 +351,20 @@ class Project(ProjectBase, table=True):  # type: ignore[call-arg]
     )
 
 
+def commitment_column() -> Any:
+    """A NOT NULL VARCHAR(20) column with the default migration 050 gives it."""
+    return Column(
+        SQLEnum(
+            Commitment,
+            values_callable=lambda x: [e.value for e in x],
+            native_enum=False,
+            length=20,
+        ),
+        nullable=False,
+        server_default=Commitment.REQUIRED.value,
+    )
+
+
 class GoalBase(SQLModel):
     """Base goal model"""
 
@@ -346,6 +378,11 @@ class GoalBase(SQLModel):
         sa_column=Column(
             SQLEnum(GoalStatus, values_callable=lambda x: [e.value for e in x])
         ),
+    )
+    commitment: Commitment = SQLField(
+        default=Commitment.REQUIRED,
+        sa_column=commitment_column(),
+        description=COMMITMENT_DESCRIPTION,
     )
 
 
@@ -411,6 +448,11 @@ class TaskBase(SQLModel):
         ge=1,
         le=5,
         description="Task priority level (1=highest, 5=lowest)",
+    )
+    commitment: Commitment = SQLField(
+        default=Commitment.REQUIRED,
+        sa_column=commitment_column(),
+        description=COMMITMENT_DESCRIPTION,
     )
 
 
@@ -1680,6 +1722,14 @@ class GoalUpdate(BaseModel):
     description: str | None = Field(None, max_length=1000)
     due_date: datetime | None = Field(None, description=GOAL_DUE_DATE_DESCRIPTION)
     status: GoalStatus | None = None
+    commitment: Commitment | None = Field(None, description=COMMITMENT_DESCRIPTION)
+
+    @field_validator("commitment")
+    @classmethod
+    def reject_null_commitment(cls, value: Commitment | None) -> Commitment:
+        if value is None:
+            raise ValueError("commitment cannot be null")
+        return value
 
     @field_validator("due_date", mode="before")
     @classmethod
@@ -1777,6 +1827,7 @@ class TaskUpdate(BaseModel):
     status: TaskStatus | None = None
     work_type: WorkType | None = None
     priority: int | None = Field(None, ge=1, le=5)
+    commitment: Commitment | None = Field(None, description=COMMITMENT_DESCRIPTION)
     goal_id: UUID | None = None
 
     @model_validator(mode="before")
@@ -1790,6 +1841,13 @@ class TaskUpdate(BaseModel):
                         f"{name} is no longer a task field: edit the task's note"
                     )
         return data
+
+    @field_validator("commitment")
+    @classmethod
+    def reject_null_commitment(cls, value: Commitment | None) -> Commitment:
+        if value is None:
+            raise ValueError("commitment cannot be null")
+        return value
 
     @field_validator("due_date", mode="before")
     @classmethod

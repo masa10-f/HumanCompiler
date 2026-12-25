@@ -11,6 +11,7 @@ import { ArrowDownRight, ArrowUpLeft, CheckCircle2, Circle, CircleDot, X, XCircl
 import { formatJstDate } from '@/lib/timeline/geometry'
 import type { ScheduledGoal, TimelineSchedule, WorkStatus } from '@/lib/timeline/types'
 import { formatHours } from '@/lib/timeline/utils'
+import { commitmentLabels, type Commitment } from '@/types/commitment'
 
 const PHASE_BADGE = {
   done: { label: '完了', className: 'bg-emerald-50 text-emerald-700 ring-emerald-200 dark:bg-emerald-950 dark:text-emerald-300 dark:ring-emerald-900' },
@@ -23,6 +24,15 @@ const TASK_ICON: Record<WorkStatus, { icon: React.ComponentType<{ className?: st
   in_progress: { icon: CircleDot, className: 'text-blue-500' },
   pending: { icon: Circle, className: 'text-slate-400' },
   cancelled: { icon: XCircle, className: 'text-slate-300' },
+}
+
+function CommitmentTag({ commitment }: { commitment: Commitment }) {
+  if (commitment === 'required') return null
+  return (
+    <span className="inline-flex shrink-0 items-center rounded border border-dashed border-slate-400 px-1.5 text-[10px] font-semibold leading-4 text-slate-600 dark:text-slate-300">
+      {commitmentLabels[commitment]}
+    </span>
+  )
 }
 
 function Fact({ label, value, tone }: { label: string; value: string; tone?: 'late' }) {
@@ -79,7 +89,7 @@ function GoalLinkList({
                 {goal.title}
               </span>
               <span className="shrink-0 text-[11px] text-slate-500">
-                {goal.phase === 'done' ? '完了' : `〜${formatJstDate(goal.finish)}`}
+                {goal.phase === 'done' ? '完了' : `${goal.isWorkDone ? '' : '〜'}${formatJstDate(goal.finish)}`}
               </span>
             </button>
           </li>
@@ -110,11 +120,14 @@ export function TimelineGoalPanel({
     <div className="flex h-full flex-col" aria-label={`${goal.title}の詳細`} role="region">
       <div className="flex items-start gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
         <div className="min-w-0 flex-1">
-          <span
-            className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset ${badge.className}`}
-          >
-            {badge.label}
-          </span>
+          <div className="flex items-center gap-1.5">
+            <span
+              className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset ${badge.className}`}
+            >
+              {badge.label}
+            </span>
+            <CommitmentTag commitment={goal.commitment} />
+          </div>
           <h3 className="mt-2 text-base font-semibold leading-snug text-slate-950 dark:text-white">
             {goal.title}
           </h3>
@@ -160,13 +173,29 @@ export function TimelineGoalPanel({
             <Fact label="残り" value={formatHours(goal.remainingHours)} />
             <Fact label="見積" value={formatHours(goal.estimateHours)} />
           </dl>
+          {goal.extras.length > 0 && (
+            <ul className="mt-3 space-y-1 text-[11px] text-slate-500 dark:text-slate-400">
+              {goal.extras.map((extra) => (
+                <li key={extra.commitment} className="flex items-center gap-1.5">
+                  <CommitmentTag commitment={extra.commitment} />
+                  <span>
+                    残り {formatHours(extra.remainingHours)} / 見積 {formatHours(extra.estimateHours)}
+                    {extra.planned && `（〜${formatJstDate(extra.planned.end)}）`}
+                  </span>
+                </li>
+              ))}
+              <li>上の進捗・工数と完了見込みには含めていません。</li>
+            </ul>
+          )}
         </section>
 
         <section className="rounded-xl bg-slate-50 p-3 dark:bg-slate-900">
           <dl className="grid grid-cols-2 gap-3">
             <Fact label="着手" value={goal.actual ? formatJstDate(goal.actual.start, true) : goal.planned ? `${formatJstDate(goal.planned.start, true)} 予定` : '—'} />
             <Fact
-              label={goal.phase === 'done' ? (goal.finishIsEstimated ? '完了（推定）' : '完了') : '完了見込み'}
+              label={goal.isWorkDone
+                  ? `${goal.phase === 'done' ? '' : `${commitmentLabels[goal.commitment]}分の`}完了${goal.finishIsEstimated ? '（推定）' : ''}`
+                  : '完了見込み'}
               value={formatJstDate(goal.finish, true)}
               tone={goal.delayDays > 0 ? 'late' : undefined}
             />
@@ -178,16 +207,21 @@ export function TimelineGoalPanel({
                   ? '—'
                   : goal.delayDays > 0
                     ? `${goal.delayDays}日遅れ`
-                    : goal.phase === 'done'
+                    : goal.isWorkDone
                       ? '期限内に完了'
                       : '間に合う見込み'
               }
               tone={goal.delayDays > 0 ? 'late' : undefined}
             />
           </dl>
+          {goal.scheduledAs !== goal.commitment && (
+            <p className="mt-2 text-[11px] leading-4 text-slate-500 dark:text-slate-400">
+              {commitmentLabels[goal.scheduledAs]}のゴールの前提になっているため、{commitmentLabels[goal.scheduledAs]}の作業として扱っています。
+            </p>
+          )}
           {goal.finishIsEstimated && (
             <p className="mt-2 text-[11px] leading-4 text-slate-500 dark:text-slate-400">
-              作業ログがないため、完了日はゴールの最終更新日から推定しています。
+              作業ログがないため、完了日は最終更新日から推定しています。
             </p>
           )}
         </section>
@@ -219,16 +253,19 @@ export function TimelineGoalPanel({
                   <li key={task.id} className="flex items-start gap-2 py-2">
                     <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${className}`} />
                     <div className="min-w-0 flex-1">
-                      <p
-                        className={`truncate text-sm ${
-                          task.status === 'completed' || task.status === 'cancelled'
-                            ? 'text-slate-500 dark:text-slate-400'
-                            : 'text-slate-900 dark:text-slate-100'
-                        } ${task.status === 'cancelled' ? 'line-through' : ''}`}
-                        title={task.title}
-                      >
-                        {task.title}
-                      </p>
+                      <div className="flex items-center gap-1.5">
+                        <p
+                          className={`truncate text-sm ${
+                            task.status === 'completed' || task.status === 'cancelled'
+                              ? 'text-slate-500 dark:text-slate-400'
+                              : 'text-slate-900 dark:text-slate-100'
+                          } ${task.status === 'cancelled' ? 'line-through' : ''}`}
+                          title={task.title}
+                        >
+                          {task.title}
+                        </p>
+                        {task.isExtra && <CommitmentTag commitment={task.commitment} />}
+                      </div>
                       <p className="mt-0.5 text-[11px] text-slate-500">
                         実績 {formatHours(task.actualHours)} / 見積 {formatHours(task.estimateHours)}
                         {task.finish && task.status !== 'cancelled' && (

@@ -291,6 +291,7 @@ def create_goal(
                 title=data.title,
                 description=data.description,
                 due_date=data.due_date,
+                commitment=data.commitment,
             ),
             principal.user_id,
         )
@@ -382,6 +383,7 @@ def create_task(
                 status=TaskStatus.PENDING,
                 priority=data.priority,
                 work_type=data.work_type,
+                commitment=data.commitment,
             ),
             principal.user_id,
         )

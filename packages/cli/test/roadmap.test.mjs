@@ -65,6 +65,30 @@ describe('drawing from a file', () => {
     ])
   })
 
+  test('reports optional and stretch work apart from the required work', async () => {
+    const dir = tempDir()
+    const input = path.join(dir, 'timeline.json')
+    const data = structuredClone(timeline)
+    const goalNamed = (title) => data.goals.find((goal) => goal.title === title)
+    goalNamed('ベータリリース').commitment = 'stretch'
+    goalNamed('API 実装').tasks.find((task) => task.title === 'スケジューラ連携').commitment = 'optional'
+    writeFileSync(input, JSON.stringify(data))
+    const args = ['--input', input, '--now', NOW, '--no-image']
+
+    const all = JSON.parse((await run(['--input', FIXTURE, '--now', NOW, '--no-image', '--json'])).stdout)
+    const summary = JSON.parse((await run([...args, '--json'])).stdout)
+    assert.deepEqual(all.extras, [])
+    assert.deepEqual(summary.extras.map((extra) => extra.commitment), ['optional', 'stretch'])
+    assert.ok(new Date(summary.projected_end) < new Date(all.projected_end))
+    // The same work is planned, only in another order.
+    assert.equal(summary.extras[1].projected_end, all.projected_end)
+
+    const { stdout } = await run(args)
+    assert.match(stdout, /  - 任意: 残り \d+h、2026\/\d+\/\d+ まで/)
+    assert.match(stdout, /\| ベータリリース（ストレッチ） \| 未着手 \|/)
+    assert.match(stdout, /\| API 実装 \| .* \| \d+h（ほかに任意 \d+h） \|/)
+  })
+
   test('--weekly-hours overrides the capacity and moves the dates', async () => {
     const base = JSON.parse((await run(['--input', FIXTURE, '--now', NOW, '--no-image', '--json'])).stdout)
     const slow = JSON.parse(

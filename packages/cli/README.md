@@ -61,6 +61,7 @@ This writes `roadmap.png` and prints a summary like this:
 
 The image is the same document as the PNG export on the HumanCompiler timeline page:
 - Remaining work is scheduled goal after goal from today, using the project's weekly capacity, in dependency order.
+- Optional and stretch goals and tasks are planned after all required work and drawn with a broken outline. The progress, the remaining hours, the projected completion and the number of late goals are for the required work only; the summary lists the rest separately (`extras` with `--json`).
 - Past work is drawn from work logs.
 - It shows dependency links, deadlines, today and the projected completion.
 

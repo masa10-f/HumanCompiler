@@ -13,6 +13,7 @@ import { safeFormatJapaneseDate } from '@/lib/date-utils'
 import { getDueState, getDueStateLabel, type DueState } from '@/lib/goal-digest'
 import { getBlockingGoalDependencies } from '@/lib/status-groups'
 import { cn } from '@/lib/utils'
+import { commitmentLabels } from '@/types/commitment'
 import type { Goal } from '@/types/goal'
 import type { GoalProgress } from '@/types/progress'
 
@@ -80,6 +81,11 @@ export const GoalCard = memo(function GoalCard({
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2 text-sm">
+              {goal.commitment && goal.commitment !== 'required' && (
+                <span className="inline-flex items-center rounded-md border border-dashed px-2.5 py-1 font-medium text-muted-foreground">
+                  {commitmentLabels[goal.commitment]}
+                </span>
+              )}
               {goal.due_date && (
                 <span className="inline-flex items-center gap-1 rounded-md bg-muted px-2.5 py-1 font-medium text-muted-foreground">
                   <CalendarDays className="h-3.5 w-3.5" />

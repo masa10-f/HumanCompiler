@@ -3,6 +3,8 @@
  * @description プロジェクト・ゴール・タスクのタイムライン表示に使用する型を定義
  */
 
+import type { Commitment } from './commitment'
+
 /**
  * タイムライン用タスク情報
  * @description タイムライン表示に必要なタスクの詳細情報
@@ -22,6 +24,8 @@ export interface TimelineTask {
   estimate_hours: number
   /** 期限日 (ISO 8601形式) */
   due_date: string | null
+  /** 区分。この項目を返さない古いAPIでは必須として扱う */
+  commitment?: Commitment
   /** 作成日時 (ISO 8601形式) */
   created_at: string
   /** 更新日時 (ISO 8601形式) */
@@ -61,6 +65,8 @@ export interface TimelineGoal {
   end_date: string | null
   /** 期限日 (ISO 8601形式) */
   due_date: string | null
+  /** 区分。この項目を返さない古いAPIでは必須として扱う */
+  commitment?: Commitment
   /** 依存先ゴールIDリスト */
   dependencies: string[]
   /** 作成日時 */
