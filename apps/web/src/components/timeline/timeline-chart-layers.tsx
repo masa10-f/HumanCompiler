@@ -442,7 +442,7 @@ export function ChartLabels({ layout, palette, focus, interaction }: LayerProps)
         const summary = goalSummaryText(goal)
         const metaWidth = width - 48 - 14
         const rawDueText = goal.delayDays > 0
-          ? ` · ${goal.delayDays}日遅れ${goal.phase === 'done' ? 'で完了' : '見込み'}`
+          ? ` · ${goal.delayDays}日遅れ${goal.isWorkDone ? 'で完了' : '見込み'}`
           : goal.dueDate && goal.phase !== 'done'
             ? ` · 期限 ${formatJstDate(goal.dueDate)}`
             : ''
@@ -628,10 +628,15 @@ function GoalBar({ row, layout, palette }: { row: GoalRow; layout: ChartLayout; 
   const finishLabel =
     goal.phase === 'done'
       ? `${formatJstDate(goal.finish)} 完了${goal.finishIsEstimated ? '（推定）' : ''}`
-      : `〜${formatJstDate(goal.finish)}`
+      : goal.isWorkDone
+        ? `${commitmentLabels[goal.commitment]}分 ${formatJstDate(goal.finish)} 完了${goal.finishIsEstimated ? '（推定）' : ''}`
+        : `〜${formatJstDate(goal.finish)}`
+  // Recorded work on extras can run past the finish of the goal's own work.
+  const ownEnd =
+    goal.actual && goal.actual.end > goal.finish ? goal.actual.end : goal.finish
   // The goal's own finish goes right after its bar. When its extras leave no
   // room there, one label after the last bar gives both dates.
-  const finishX = x(goal.phase === 'done' ? goal.end : goal.finish) + (isMilestone ? 10 : 8)
+  const finishX = x(ownEnd) + (isMilestone ? 10 : 8)
   const finishWidth =
     estimateTextWidth(finishLabel, 10.5) + (isLate ? 6 + latePillWidth : 0)
   const lastExtra = extras[extras.length - 1]
@@ -698,7 +703,7 @@ function GoalBar({ row, layout, palette }: { row: GoalRow; layout: ChartLayout; 
         />
       )}
       {extras.map((extra, index) => {
-        const previousEnd = extras[index - 1]?.span.end ?? goal.finish
+        const previousEnd = extras[index - 1]?.span.end ?? ownEnd
         const lineStart = index === 0 && finishFits ? finishX + finishWidth + 4 : x(previousEnd)
         return (
           <g key={extra.commitment} data-extra={extra.commitment}>

@@ -104,11 +104,16 @@ export interface ScheduledGoal {
   /** Overall horizontal extent of the goal on the chart, extras included. */
   start: Date
   end: Date
-  /** Completion date (done) or projected completion date (open). */
+  /** Completion date (done, or `isWorkDone`) or projected completion date (open). */
   finish: Date
   /**
-   * The goal is done but has no work logs, so `finish` falls back to the
-   * goal's last update time and may not be the real completion date.
+   * All work as firm as the goal is done: the goal is done, or open only for
+   * its extras.
+   */
+  isWorkDone: boolean
+  /**
+   * The work is done but has no logs, so `finish` falls back to the last
+   * update time and may not be the real completion date.
    */
   finishIsEstimated: boolean
   dueDate: Date | null

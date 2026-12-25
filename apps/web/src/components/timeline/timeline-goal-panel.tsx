@@ -89,7 +89,7 @@ function GoalLinkList({
                 {goal.title}
               </span>
               <span className="shrink-0 text-[11px] text-slate-500">
-                {goal.phase === 'done' ? '完了' : `〜${formatJstDate(goal.finish)}`}
+                {goal.phase === 'done' ? '完了' : `${goal.isWorkDone ? '' : '〜'}${formatJstDate(goal.finish)}`}
               </span>
             </button>
           </li>
@@ -193,7 +193,9 @@ export function TimelineGoalPanel({
           <dl className="grid grid-cols-2 gap-3">
             <Fact label="着手" value={goal.actual ? formatJstDate(goal.actual.start, true) : goal.planned ? `${formatJstDate(goal.planned.start, true)} 予定` : '—'} />
             <Fact
-              label={goal.phase === 'done' ? (goal.finishIsEstimated ? '完了（推定）' : '完了') : '完了見込み'}
+              label={goal.isWorkDone
+                  ? `${goal.phase === 'done' ? '' : `${commitmentLabels[goal.commitment]}分の`}完了${goal.finishIsEstimated ? '（推定）' : ''}`
+                  : '完了見込み'}
               value={formatJstDate(goal.finish, true)}
               tone={goal.delayDays > 0 ? 'late' : undefined}
             />
@@ -205,7 +207,7 @@ export function TimelineGoalPanel({
                   ? '—'
                   : goal.delayDays > 0
                     ? `${goal.delayDays}日遅れ`
-                    : goal.phase === 'done'
+                    : goal.isWorkDone
                       ? '期限内に完了'
                       : '間に合う見込み'
               }
@@ -214,12 +216,12 @@ export function TimelineGoalPanel({
           </dl>
           {goal.scheduledAs !== goal.commitment && (
             <p className="mt-2 text-[11px] leading-4 text-slate-500 dark:text-slate-400">
-              {commitmentLabels[goal.scheduledAs]}のゴールの前提になっているため、{commitmentLabels[goal.scheduledAs]}の作業として計画しています。
+              {commitmentLabels[goal.scheduledAs]}のゴールの前提になっているため、{commitmentLabels[goal.scheduledAs]}の作業として扱っています。
             </p>
           )}
           {goal.finishIsEstimated && (
             <p className="mt-2 text-[11px] leading-4 text-slate-500 dark:text-slate-400">
-              作業ログがないため、完了日はゴールの最終更新日から推定しています。
+              作業ログがないため、完了日は最終更新日から推定しています。
             </p>
           )}
         </section>

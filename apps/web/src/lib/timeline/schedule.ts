@@ -110,6 +110,16 @@ function sumTasks(tasks: TimelineTask[], goalDone: boolean): WorkTotals {
   return goalDone ? { ...total, doneHours: total.estimateHours, remainingHours: 0 } : total
 }
 
+/** When the last of the finished tasks was done: by its logs, else its last update. */
+function completionOf(tasks: TimelineTask[], now: Date) {
+  const finished = tasks.filter((task) => task.status === 'completed')
+  const lastLogs = finished.map((task) => parseOptionalDate(task.last_logged_at ?? null))
+  const latest = maxDate(
+    ...finished.map((task, index) => lastLogs[index] ?? parseOptionalDate(task.updated_at)),
+  )
+  return { finish: minDate(latest, now) ?? now, isEstimated: lastLogs.some((log) => !log) }
+}
+
 const ratio = (done: number, remaining: number) =>
   done + remaining > 0 ? done / (done + remaining) : 0
 
@@ -149,6 +159,8 @@ interface GoalDraft {
   plannedRank: number
   work: WorkTotals
   extras: Array<WorkTotals & { commitment: ExtraCommitment }>
+  /** Set when the goal is open but its own work is done and only extras are left. */
+  workDone: { finish: Date; isEstimated: boolean } | null
   phase: GoalPhase
   actualStart: Date | null
   actualEnd: Date | null
@@ -191,10 +203,8 @@ export function buildSchedule(
       },
     )
     const extraRanks = extras.map((extra) => rankOf(extra.commitment))
-    let work = sumTasks(
-      goal.tasks.filter((task) => !extraRanks.includes(taskRank(goal, task))),
-      isDone,
-    )
+    const ownTasks = goal.tasks.filter((task) => !extraRanks.includes(taskRank(goal, task)))
+    let work = sumTasks(ownTasks, isDone)
     // Fall back to the goal's own estimate only when it has no tasks at all;
     // a goal whose tasks were all cancelled has no planned work left.
     if (goal.tasks.length === 0) {
@@ -222,6 +232,8 @@ export function buildSchedule(
       plannedRank: rank,
       work,
       extras,
+      workDone:
+        !isDone && extras.length > 0 && work.remainingHours <= 0 ? completionOf(ownTasks, now) : null,
       phase,
       actualStart: parseOptionalDate(goal.actual_start_date ?? null),
       actualEnd: parseOptionalDate(goal.actual_end_date ?? null),
@@ -241,15 +253,17 @@ export function buildSchedule(
     })
   })
 
-  // An open goal needs its predecessors, so they are at least as firm as it.
+  // A goal needs its predecessors, so they are at least as firm as it. One that
+  // is finished stays counted that way, so finishing it never lowers progress;
+  // one still open after its successor finished was not needed after all.
   // Ranks only ever drop, so this ends even with dependency cycles.
   const firmed = visibleGoals.map((goal) => goal.id)
   while (firmed.length > 0) {
     const draft = drafts.get(firmed.pop()!)!
-    if (draft.phase === 'done') continue
     for (const depId of draft.deps) {
       const dep = drafts.get(depId)!
-      if (dep.phase === 'done' || dep.plannedRank <= draft.plannedRank) continue
+      if (draft.phase === 'done' && dep.phase !== 'done') continue
+      if (dep.plannedRank <= draft.plannedRank) continue
       dep.plannedRank = draft.plannedRank
       firmed.push(depId)
     }
@@ -304,6 +318,8 @@ export function buildSchedule(
     rank: number
     duration: number
     deadline: number
+    /** An extra has a phase of its own: its goal being started does not start it. */
+    phase: GoalPhase
     draft: GoalDraft
     /** Goals that must be planned first. An extra's own goal is firmer, so it already is. */
     deps: string[]
@@ -317,6 +333,7 @@ export function buildSchedule(
         rank: draft.plannedRank,
         duration: durationMs(draft.work.remainingHours),
         deadline: deadlineFor(id),
+        phase: draft.phase,
         draft,
         deps: openDepsOf(id),
       },
@@ -327,6 +344,7 @@ export function buildSchedule(
           rank: rankOf(extra.commitment),
           duration: durationMs(extra.remainingHours),
           deadline: deadlineOf(draft.dueDate)?.getTime() ?? Infinity,
+          phase: extra.doneHours > 0 ? ('active' as const) : ('planned' as const),
           draft,
           deps: [],
         })),
@@ -334,7 +352,7 @@ export function buildSchedule(
   })
 
   const priority = (a: WorkUnit, b: WorkUnit) => {
-    if (a.draft.phase !== b.draft.phase) return a.draft.phase === 'active' ? -1 : 1
+    if (a.phase !== b.phase) return a.phase === 'active' ? -1 : 1
     if (a.deadline !== b.deadline) return a.deadline < b.deadline ? -1 : 1
     return a.draft.index - b.draft.index
   }
@@ -347,6 +365,9 @@ export function buildSchedule(
   COMMITMENTS.forEach((commitment, rank) => {
     const pending = new Set(units.filter((unit) => unit.rank === rank))
     if (pending.size === 0) return
+    const hasOpenWork = Array.from(pending).some(
+      (unit) => unit.id !== unit.draft.goal.id || !unit.draft.workDone,
+    )
     while (pending.size > 0) {
       let ready = Array.from(pending).filter((unit) =>
         unit.deps.every((depId) => planned.has(depId)),
@@ -361,8 +382,8 @@ export function buildSchedule(
       // a deadline it can still meet by going first. It may only jump ahead if
       // that keeps every ready in-progress goal that is on time on time (never
       // trade one miss for another).
-      if (unit.draft.phase === 'active') {
-        const activeQueue = ready.filter((candidate) => candidate.draft.phase === 'active')
+      if (unit.phase === 'active') {
+        const activeQueue = ready.filter((candidate) => candidate.phase === 'active')
         const firstActiveDuration = unit.duration
         const keepsActiveOnTime = (shift: number) => {
           let finish = cursor
@@ -373,7 +394,7 @@ export function buildSchedule(
           return true
         }
         const rescue = ready
-          .filter((candidate) => candidate.draft.phase === 'planned')
+          .filter((candidate) => candidate.phase === 'planned')
           .find(
             ({ deadline, duration }) =>
               Number.isFinite(deadline) &&
@@ -390,13 +411,13 @@ export function buildSchedule(
       pending.delete(unit)
       cursor = end
     }
-    projectedEnds.set(commitment, new Date(cursor))
+    if (hasOpenWork) projectedEnds.set(commitment, new Date(cursor))
   })
 
   const scheduled = new Map<string, ScheduledGoal>()
   drafts.forEach((draft, id) => {
-    const { goal, work, phase } = draft
-    const plan = planned.get(id) ?? null
+    const { goal, work, phase, workDone } = draft
+    const plan = workDone ? null : (planned.get(id) ?? null)
     const extras: GoalExtra[] = draft.extras.map((extra) => ({
       ...extra,
       planned: planned.get(extraId(id, extra.commitment)) ?? null,
@@ -423,10 +444,11 @@ export function buildSchedule(
       if (phase === 'active' && draft.actualStart && draft.actualStart < now) {
         actual = { start: draft.actualStart, end: now }
       }
-      finish = plan?.end ?? now
+      finish = workDone?.finish ?? plan?.end ?? now
+      finishIsEstimated = workDone?.isEstimated ?? false
     }
 
-    const start = minDate(actual?.start, plan?.start) ?? now
+    const start = minDate(actual?.start, plan?.start, workDone?.finish) ?? now
     const end =
       maxDate(actual?.end, plan?.end, ...extras.map((extra) => extra.planned?.end)) ?? now
 
@@ -445,6 +467,7 @@ export function buildSchedule(
       start,
       end,
       finish,
+      isWorkDone: phase === 'done' || workDone !== null,
       finishIsEstimated,
       dueDate: draft.dueDate,
       // An estimated completion date can't tell whether the goal was late.
@@ -516,7 +539,7 @@ export function buildSchedule(
     // Deadline risk is about open work; finished goals are history.
     lateGoalCount: goals.filter(
       (goal) =>
-        goal.phase !== 'done' && goal.scheduledAs === 'required' && goal.delayDays > 0,
+        !goal.isWorkDone && goal.scheduledAs === 'required' && goal.delayDays > 0,
     ).length,
   }
 }

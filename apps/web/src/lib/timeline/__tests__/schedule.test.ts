@@ -673,8 +673,78 @@ describe('buildSchedule with optional and stretch work', () => {
     ])
 
     expect(schedule.totals).toMatchObject({ remainingHours: 0, actualHours: 8, progress: 1 })
-    expect(schedule.goals[0]!.finish).toEqual(NOW)
+    expect(schedule.projectedEnd).toBeNull()
     expect(schedule.extras).toMatchObject([{ remainingHours: 8, doneHours: 2, actualHours: 2 }])
+  })
+
+  it.each(['pending', 'completed'] as const)(
+    'keeps a finished prerequisite in the required totals (dependent %s)',
+    (status) => {
+      const schedule = build([
+        goal('base', { commitment: 'optional', status: 'completed' }),
+        goal('top', { dependencies: ['base'], status }),
+      ])
+
+      expect(schedule.totals.estimateHours).toBe(20)
+      expect(schedule.totals.progress).toBe(status === 'completed' ? 1 : 0.5)
+      expect(schedule.extras).toEqual([])
+    },
+  )
+
+  it('dates the finish of required tasks by when they were done, not by open extras', () => {
+    const build2 = (lastLog: string | null) =>
+      build([
+        goal('a', {
+          status: 'in_progress',
+          due_date: '2026-11-01T00:00:00+09:00',
+          actual_start_date: '2026-10-20T00:00:00Z',
+          tasks: [
+            task({
+              status: 'completed',
+              first_logged_at: lastLog && '2026-10-20T00:00:00Z',
+              last_logged_at: lastLog,
+              updated_at: '2026-11-04T00:00:00Z',
+            }),
+            task({ commitment: 'optional' }),
+          ],
+        }),
+      ])
+
+    const onTime = build2('2026-10-30T00:00:00Z')
+    expect(onTime.goals[0]).toMatchObject({
+      phase: 'active',
+      isWorkDone: true,
+      planned: null,
+      finish: new Date('2026-10-30T00:00:00Z'),
+      finishIsEstimated: false,
+      delayDays: 0,
+    })
+    expect(onTime.lateGoalCount).toBe(0)
+    expect(onTime.goals[0]!.extras[0]!.planned!.start).toEqual(NOW)
+
+    // Late, but finished: history rather than a risk.
+    const late = build2('2026-11-03T00:00:00Z')
+    expect(late.goals[0]!.delayDays).toBeGreaterThan(0)
+    expect(late.lateGoalCount).toBe(0)
+
+    // Without logs the date is a guess and cannot show a delay.
+    expect(build2(null).goals[0]).toMatchObject({ finishIsEstimated: true, delayDays: 0 })
+  })
+
+  it('does not put untouched extras of a started goal ahead of an earlier deadline', () => {
+    const plannedFirst = (doneHours: number) => {
+      const [first, bonus] = build([
+        goal('started', {
+          status: 'in_progress',
+          tasks: [task(), task({ commitment: 'optional', actual_hours: doneHours })],
+        }),
+        goal('bonus', { commitment: 'optional', due_date: '2026-12-20T00:00:00+09:00' }),
+      ]).goals
+      return first!.extras[0]!.planned!.start < bonus!.planned!.start ? 'extra' : 'bonus'
+    }
+
+    expect(plannedFirst(0)).toBe('bonus')
+    expect(plannedFirst(2)).toBe('extra')
   })
 
   it('still detects a dependency cycle across commitments', () => {

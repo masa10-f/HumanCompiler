@@ -79,6 +79,7 @@ export function summaryJson(input: SummaryInput) {
       scheduled_as: goal.scheduledAs,
       start: goalStart(goal).toISOString(),
       finish: goal.finish.toISOString(),
+      is_work_done: goal.isWorkDone,
       finish_is_estimated: goal.finishIsEstimated,
       due_date: iso(goal.dueDate),
       delay_days: goal.delayDays,
@@ -106,7 +107,7 @@ const escapeCell = (text: string) => text.replace(/\|/g, '\\|').replace(/\s+/g, 
 
 function finishText(goal: ScheduledGoal): string {
   const date = formatJstDate(goal.finish, true)
-  if (goal.phase === 'done') return goal.finishIsEstimated ? `${date}（推定）` : date
+  if (goal.isWorkDone) return goal.finishIsEstimated ? `${date}（推定）` : date
   return `${date}（見込み）`
 }
 
