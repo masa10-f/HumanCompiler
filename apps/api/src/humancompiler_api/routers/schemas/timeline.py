@@ -2,6 +2,8 @@
 
 from pydantic import BaseModel
 
+from humancompiler_api.models import Commitment
+
 
 class TaskTimelineData(BaseModel):
     """Task data for timeline display."""
@@ -14,7 +16,7 @@ class TaskTimelineData(BaseModel):
     due_date: str | None
     # The task's own setting: required, optional or stretch. The goal's applies
     # on top of it (a task is at most as firm as its goal).
-    commitment: str
+    commitment: Commitment
     created_at: str
     updated_at: str
     progress_percentage: float
@@ -39,7 +41,7 @@ class GoalTimelineData(BaseModel):
     end_date: str | None
     due_date: str | None
     # required, optional or stretch
-    commitment: str
+    commitment: Commitment
     dependencies: list[str]
     created_at: str
     updated_at: str
