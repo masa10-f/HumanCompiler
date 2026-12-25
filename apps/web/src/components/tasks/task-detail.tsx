@@ -45,6 +45,7 @@ import { useTask, useTaskDependencyContext } from '@/hooks/use-tasks-query'
 import { agentRunPath } from '@/lib/agent-runs'
 import { taskPagePath } from '@/lib/tasks/task-paths'
 import { cn } from '@/lib/utils'
+import { commitmentLabels } from '@/types/commitment'
 import { taskPriorityLabels, taskStatusLabels, workTypeLabels } from '@/types/task'
 import type { Task, TaskDependencyContextTask } from '@/types/task'
 
@@ -260,6 +261,12 @@ export function TaskDetail({
             <div>
               <dt className="sr-only">種別</dt>
               <dd>{workTypeLabels[task.work_type]}</dd>
+            </div>
+          )}
+          {task.commitment && task.commitment !== 'required' && (
+            <div>
+              <dt className="sr-only">区分</dt>
+              <dd>{commitmentLabels[task.commitment]}</dd>
             </div>
           )}
           {task.due_date && (

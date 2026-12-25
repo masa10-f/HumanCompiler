@@ -21,6 +21,7 @@ import {
   FormLabel,
   FormMessage,
 } from '@/components/ui/form';
+import { CommitmentFormItem } from '@/components/ui/commitment-select';
 import { Input } from '@/components/ui/input';
 import { NumberInput } from '@/components/ui/number-input';
 import { Textarea } from '@/components/ui/textarea';
@@ -61,6 +62,7 @@ export function TaskFormDialog({ goalId, children }: TaskFormDialogProps) {
       due_date: '',
       work_type: 'light_work',
       priority: 3,
+      commitment: 'required',
     },
   });
 
@@ -73,6 +75,7 @@ export function TaskFormDialog({ goalId, children }: TaskFormDialogProps) {
         due_date: data.due_date ? toJSTStartOfDayISOString(data.due_date) : undefined,
         work_type: data.work_type || 'light_work',
         priority: data.priority || 3,
+        commitment: data.commitment,
         goal_id: goalId,
       };
 
@@ -243,6 +246,13 @@ export function TaskFormDialog({ goalId, children }: TaskFormDialogProps) {
                   </Select>
                   <FormMessage />
                 </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name="commitment"
+              render={({ field }) => (
+                <CommitmentFormItem value={field.value} onChange={field.onChange} />
               )}
             />
             <div className="flex justify-end space-x-2 pt-4">

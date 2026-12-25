@@ -331,6 +331,43 @@ def test_update_ordinary_fields(session: Session):
     assert goal_change[0].project_id == goal.project_id
 
 
+def test_commitment_defaults_to_required_and_can_be_written(session: Session):
+    project, goal, task = _tree(session)
+    token = issue_token(session, USER_A, WRITE)
+
+    created_goal = client.post(
+        f"{BASE}/goals",
+        json={
+            "project_id": str(project.id),
+            "title": "Bonus",
+            "commitment": "stretch",
+        },
+        headers=bearer(token),
+    )
+    created_task = client.post(
+        f"{BASE}/tasks",
+        json={
+            "goal_id": str(goal.id),
+            "title": "Bonus",
+            "estimate_hours": 1,
+            "commitment": "optional",
+        },
+        headers=bearer(token),
+    )
+    assert created_goal.json()["commitment"] == "stretch"
+    assert created_task.json()["commitment"] == "optional"
+
+    for path, entity in ((f"/goals/{goal.id}", goal), (f"/tasks/{task.id}", task)):
+        assert entity.commitment == "required"
+        response = _patch(path, token, commitment="optional")
+        assert response.status_code == 200, response.text
+        assert response.json()["commitment"] == "optional"
+
+    updates = [row for row in _changes(session) if row.action == "update"]
+    assert [row.before for row in updates] == [{"commitment": "required"}] * 2
+    assert [row.after for row in updates] == [{"commitment": "optional"}] * 2
+
+
 def test_update_requires_expected_updated_at(session: Session):
     _, goal, task = _tree(session)
     token = issue_token(session, USER_A, WRITE)
@@ -345,10 +382,10 @@ def test_update_requires_expected_updated_at(session: Session):
 def test_update_rejects_null_for_required_fields(session: Session):
     _, goal, task = _tree(session)
     token = issue_token(session, USER_A, UNCONFIRMED)
-    for field in ("title", "estimate_hours", "status", "goal_id"):
+    for field in ("title", "estimate_hours", "status", "commitment", "goal_id"):
         response = _patch(f"/tasks/{task.id}", token, **{field: None})
         assert response.status_code == 422, field
-    for field in ("title", "status"):
+    for field in ("title", "status", "commitment"):
         response = _patch(f"/goals/{goal.id}", token, **{field: None})
         assert response.status_code == 422, field
     assert _changes(session) == []

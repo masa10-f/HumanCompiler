@@ -14,6 +14,7 @@ import { visibleGoals } from '@/lib/timeline/chart-layout'
 import { formatJstDate } from '@/lib/timeline/geometry'
 import type { ProjectTimelineData, ScheduledGoal, TimelineSchedule } from '@/lib/timeline/types'
 import { formatHours } from '@/lib/timeline/utils'
+import { commitmentLabels } from '@/types/commitment'
 import type { WeeklyHoursSource } from './render'
 
 export interface ImageFile {
@@ -57,6 +58,15 @@ export function summaryJson(input: SummaryInput) {
     remaining_hours: schedule.totals.remainingHours,
     actual_hours: schedule.totals.actualHours,
     projected_end: iso(schedule.projectedEnd),
+    // The figures above are for the required work; these are planned after it.
+    extras: schedule.extras.map((extra) => ({
+      commitment: extra.commitment,
+      estimate_hours: extra.estimateHours,
+      done_hours: extra.doneHours,
+      remaining_hours: extra.remainingHours,
+      actual_hours: extra.actualHours,
+      projected_end: iso(extra.projectedEnd),
+    })),
     late_goal_count: schedule.lateGoalCount,
     has_cycle: schedule.hasCycle,
     hidden_cancelled_goal_count: schedule.hiddenCancelledCount,
@@ -65,6 +75,8 @@ export function summaryJson(input: SummaryInput) {
       title: goal.title,
       status: goal.status,
       phase: goal.phase,
+      commitment: goal.commitment,
+      scheduled_as: goal.scheduledAs,
       start: goalStart(goal).toISOString(),
       finish: goal.finish.toISOString(),
       finish_is_estimated: goal.finishIsEstimated,
@@ -73,6 +85,12 @@ export function summaryJson(input: SummaryInput) {
       estimate_hours: goal.estimateHours,
       remaining_hours: goal.remainingHours,
       progress: goal.progress,
+      extras: goal.extras.map((extra) => ({
+        commitment: extra.commitment,
+        estimate_hours: extra.estimateHours,
+        remaining_hours: extra.remainingHours,
+        finish: iso(extra.planned?.end ?? null),
+      })),
       waiting_on: goal.waitingOnIds.map((id) => ({ id, title: titles.get(id) ?? null })),
     })),
     images: input.images.map((image) => ({
@@ -92,6 +110,14 @@ function finishText(goal: ScheduledGoal): string {
   return `${date}（見込み）`
 }
 
+function remainingText(goal: ScheduledGoal): string {
+  const extras = goal.extras
+    .filter((extra) => extra.remainingHours > 0)
+    .map((extra) => `${commitmentLabels[extra.commitment]} ${formatHours(extra.remainingHours)}`)
+  const own = formatHours(goal.remainingHours)
+  return extras.length > 0 ? `${own}（ほかに${extras.join('、')}）` : own
+}
+
 const WEEKLY_SOURCE_TEXT: Record<WeeklyHoursSource, string> = {
   capacity: '容量設定から',
   option: '--weekly-hours で指定',
@@ -109,6 +135,17 @@ export function summaryMarkdown(input: SummaryInput): string {
     `- 週 ${formatHours(schedule.weeklyHours)} で計画（${WEEKLY_SOURCE_TEXT[input.weeklyHoursSource]}）`,
     `- 期限に遅れる見込みのゴール: ${schedule.lateGoalCount} 件`,
   ]
+  if (schedule.extras.length > 0) {
+    lines.push('- 上の数値は必須の作業だけです。必須以外の作業は、そのあとに行う計画です。')
+    for (const extra of schedule.extras) {
+      const end = extra.projectedEnd
+        ? `、${formatJstDate(extra.projectedEnd, true)} まで`
+        : '（完了済み）'
+      lines.push(
+        `  - ${commitmentLabels[extra.commitment]}: 残り ${formatHours(extra.remainingHours)}${end}`,
+      )
+    }
+  }
   if (schedule.hasCycle) {
     lines.push('- 注意: ゴールの依存関係が循環しています。循環しているゴールは期限順に並べています。')
   }
@@ -127,13 +164,15 @@ export function summaryMarkdown(input: SummaryInput): string {
     const waiting = goal.waitingOnIds.map((id) => escapeCell(titles.get(id) ?? id)).join('、')
     lines.push(
       `| ${[
-        escapeCell(goal.title),
+        goal.commitment === 'required'
+          ? escapeCell(goal.title)
+          : `${escapeCell(goal.title)}（${commitmentLabels[goal.commitment]}）`,
         PHASE_LABELS[goal.phase],
         formatJstDate(goalStart(goal), true),
         finishText(goal),
         formatJstDate(goal.dueDate, true),
         goal.delayDays > 0 ? `${goal.delayDays}日` : '—',
-        goal.phase === 'done' ? '—' : formatHours(goal.remainingHours),
+        goal.phase === 'done' ? '—' : remainingText(goal),
         waiting || '—',
       ].join(' | ')} |`,
     )

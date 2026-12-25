@@ -47,6 +47,7 @@ import { formatJstDate } from '@/lib/timeline/geometry'
 import { buildSchedule, DAY_MS } from '@/lib/timeline/schedule'
 import type { ProjectTimelineData, TimeScale } from '@/lib/timeline/types'
 import { formatHours } from '@/lib/timeline/utils'
+import { commitmentLabels } from '@/types/commitment'
 import {
   ChartBody,
   ChartCorner,
@@ -374,7 +375,11 @@ export function TimelineVisualizer({
   const weeksLeft = schedule?.projectedEnd
     ? Math.max(0, (schedule.projectedEnd.getTime() - schedule.now.getTime()) / (7 * DAY_MS))
     : 0
-  const doneGoalCount = schedule?.goals.filter((goal) => goal.phase === 'done').length ?? 0
+  const extras = schedule?.extras ?? []
+  const requiredGoals = schedule?.goals.filter((goal) => goal.scheduledAs === 'required') ?? []
+  const doneGoalCount = requiredGoals.filter((goal) => goal.phase === 'done').length
+  // Nothing to finish, as opposed to everything required being finished.
+  const hasNoRequiredWork = extras.length > 0 && requiredGoals.length === 0
   const hasGoals = (layout?.goalRows.size ?? 0) > 0
 
   return (
@@ -393,6 +398,21 @@ export function TimelineVisualizer({
             <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600 dark:text-slate-300">
               残り作業を週{weeklyWorkHours}時間のキャパシティで依存関係の順に並べた見込みです。過去のバーは記録された作業ログに基づきます。
             </p>
+            {extras.length > 0 && (
+              <p className="mt-1 max-w-2xl text-xs leading-5 text-slate-500 dark:text-slate-400">
+                進捗・残り工数・完了見込み・期限リスクは必須の作業だけの値です。
+                {extras
+                  .map(
+                    (extra) =>
+                      `${commitmentLabels[extra.commitment]}: ${
+                        extra.projectedEnd
+                          ? `残り ${formatHours(extra.remainingHours)}、${formatJstDate(extra.projectedEnd, true)} まで`
+                          : '完了済み'
+                      }`,
+                  )
+                  .join(' / ')}
+              </p>
+            )}
           </div>
           {totals && (
             <div className="grid shrink-0 grid-cols-2 gap-3 sm:grid-cols-4 lg:w-[640px]">
@@ -400,7 +420,7 @@ export function TimelineVisualizer({
                 icon={ListChecks}
                 label="進捗"
                 value={`${Math.round(totals.progress * 100)}%`}
-                detail={`ゴール ${doneGoalCount} / ${schedule?.goals.length ?? 0} 完了`}
+                detail={`${extras.length > 0 ? '必須ゴール' : 'ゴール'} ${doneGoalCount} / ${requiredGoals.length} 完了`}
               />
               <Kpi
                 icon={Timer}
@@ -411,9 +431,15 @@ export function TimelineVisualizer({
               <Kpi
                 icon={CalendarClock}
                 label="完了見込み"
-                value={schedule?.projectedEnd ? formatJstDate(schedule.projectedEnd, true) : '完了済み'}
-                detail={schedule?.projectedEnd ? `あと約${Math.ceil(weeksLeft)}週` : undefined}
-                tone={schedule?.projectedEnd ? 'default' : 'good'}
+                value={schedule?.projectedEnd ? formatJstDate(schedule.projectedEnd, true) : hasNoRequiredWork ? '—' : '完了済み'}
+                detail={
+                  schedule?.projectedEnd
+                    ? `あと約${Math.ceil(weeksLeft)}週`
+                    : hasNoRequiredWork
+                      ? '必須の作業なし'
+                      : undefined
+                }
+                tone={schedule?.projectedEnd || hasNoRequiredWork ? 'default' : 'good'}
               />
               <Kpi
                 icon={Flag}
@@ -628,6 +654,13 @@ export function TimelineVisualizer({
           <LegendSwatch className="bg-blue-600" label="実施済み（進行中）" />
           <LegendSwatch className="border border-blue-400 bg-blue-100 dark:bg-blue-950" label="残り作業の見込み" />
           <LegendSwatch className="border border-slate-400 bg-slate-100 dark:bg-slate-800" label="未着手の見込み" />
+          {extras.map(({ commitment }) => (
+            <LegendSwatch
+              key={commitment}
+              className={`border border-slate-400 ${commitment === 'optional' ? 'border-dashed' : 'border-dotted'}`}
+              label={commitmentLabels[commitment]}
+            />
+          ))}
           <span className="inline-flex items-center gap-1.5">
             <span className="h-3 w-0.5 bg-orange-500" />
             今日

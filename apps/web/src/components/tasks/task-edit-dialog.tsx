@@ -20,6 +20,7 @@ import {
   FormLabel,
   FormMessage,
 } from '@/components/ui/form';
+import { CommitmentFormItem } from '@/components/ui/commitment-select';
 import { Input } from '@/components/ui/input';
 import { NumberInput } from '@/components/ui/number-input';
 import { Button } from '@/components/ui/button';
@@ -66,6 +67,7 @@ export function TaskEditDialog({ task, availableTasks = [], children }: TaskEdit
       status: task.status,
       work_type: task.work_type || 'light_work',
       priority: task.priority || 3,
+      commitment: task.commitment ?? 'required',
     },
   });
 
@@ -78,6 +80,7 @@ export function TaskEditDialog({ task, availableTasks = [], children }: TaskEdit
       status: task.status,
       work_type: task.work_type || 'light_work',
       priority: task.priority || 3,
+      commitment: task.commitment ?? 'required',
     });
   }, [task, form]);
 
@@ -261,6 +264,13 @@ export function TaskEditDialog({ task, availableTasks = [], children }: TaskEdit
                   </Select>
                   <FormMessage />
                 </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name="commitment"
+              render={({ field }) => (
+                <CommitmentFormItem value={field.value} onChange={field.onChange} />
               )}
             />
             <div className="flex justify-end space-x-2 pt-4">

@@ -31,6 +31,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { getTaskDecisionSummary, type TaskDecisionState } from '@/lib/tasks/task-decision'
 import { taskPagePath } from '@/lib/tasks/task-paths'
 import { cn } from '@/lib/utils'
+import { commitmentLabels } from '@/types/commitment'
 import {
   taskPriorityColors,
   taskPriorityLabels,
@@ -70,6 +71,15 @@ const stateVariants: Record<
   blocked: 'warning',
   completed: 'success',
   cancelled: 'destructive',
+}
+
+function TaskCommitmentBadge({ task }: { task: Task }) {
+  if (!task.commitment || task.commitment === 'required') return null
+  return (
+    <Badge variant="outline" className="border-dashed">
+      {commitmentLabels[task.commitment]}
+    </Badge>
+  )
 }
 
 function TaskDecisionBadge({ task }: { task: Task }) {
@@ -357,6 +367,7 @@ function TaskDesktopRows({
             <Badge className={taskPriorityColors[task.priority ?? 3]}>
               {taskPriorityLabels[task.priority ?? 3]}
             </Badge>
+            <TaskCommitmentBadge task={task} />
           </div>
         </TableCell>
         <TableCell><DependencyButton task={task} onClick={onOpen} /></TableCell>
@@ -395,7 +406,10 @@ function TaskMobileCard({
       <CardContent className="space-y-4 p-4">
         <div className="flex min-w-0 flex-col items-start gap-3 sm:flex-row sm:justify-between">
           <div className="min-w-0 flex-1">
-            <TaskDecisionBadge task={task} />
+            <div className="flex flex-wrap gap-1">
+              <TaskDecisionBadge task={task} />
+              <TaskCommitmentBadge task={task} />
+            </div>
             <TaskTitleLink
               task={task}
               projectId={projectId}

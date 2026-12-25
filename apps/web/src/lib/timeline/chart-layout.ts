@@ -112,13 +112,15 @@ export function buildChartLayout(
     schedule.now,
   )
   const extent = { start: extentStart, end: extentEnd }
+  // The label after a goal with extras can carry two dates.
+  const tailPx = goals.some((goal) => goal.extras.some((extra) => extra.planned)) ? 210 : 130
 
   let unit: AxisUnit
   let pxPerDay: number
   if (options.mode === 'fit') {
     const spanDays = Math.max(14, (extent.end.getTime() - extent.start.getTime()) / DAY_MS)
     // Leave room for the leading margin and the labels after the last bar.
-    pxPerDay = Math.max(1.2, (options.availableWidth - 140) / (spanDays * 1.04))
+    pxPerDay = Math.max(1.2, (options.availableWidth - tailPx - 10) / (spanDays * 1.04))
     unit = unitForDensity(pxPerDay)
   } else {
     unit = options.mode
@@ -129,7 +131,7 @@ export function buildChartLayout(
   if (options.mode === 'fit') {
     const margins = {
       leadDays: Math.max(1, 12 / pxPerDay),
-      tailDays: Math.max(2, 130 / pxPerDay),
+      tailDays: Math.max(2, tailPx / pxPerDay),
     }
     scale = createTimeScale(extent, pxPerDay, unit, margins)
     // Calendar snapping widens the range; rescale so everything fits exactly.
@@ -191,7 +193,8 @@ export function buildChartLayout(
       d: routeDependencyLink({
         from: {
           startX: scale.x(fromRow.goal.start),
-          endX: scale.x(fromRow.goal.end),
+          // Dependents follow the goal itself, not its extras.
+          endX: scale.x(fromRow.goal.finish),
           edgeY: goesDown ? fromCenter + halfBar : fromCenter - halfBar,
         },
         to: { startX: scale.x(toRow.goal.start), centerY: toCenter, edgeY: toEdgeY },

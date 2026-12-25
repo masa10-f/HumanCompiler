@@ -410,6 +410,7 @@ class GoalService(BaseService[Goal, GoalCreate, GoalUpdate]):
             title=data.title,
             description=data.description,
             due_date=data.due_date,
+            commitment=data.commitment,
         )
 
     def _get_user_filter(self, user_id: str | UUID):
@@ -688,6 +689,7 @@ class TaskService(BaseService[Task, TaskCreate, TaskUpdate]):
             status=data.status,
             priority=data.priority,
             work_type=data.work_type,
+            commitment=data.commitment,
         )
 
     def build(

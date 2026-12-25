@@ -17,6 +17,7 @@ from humancompiler_api.models import (
     GoalStatus,
     GoalUpdate,
     Project,
+    TaskUpdate,
     User,
 )
 from humancompiler_api.services import GoalService
@@ -323,6 +324,34 @@ class TestGoalStatusValues:
         expected_statuses = {"pending", "in_progress", "completed", "cancelled"}
         actual_statuses = {status.value for status in GoalStatus}
         assert actual_statuses == expected_statuses
+
+
+class TestGoalCommitment:
+    """Goals are required unless they are marked optional or stretch."""
+
+    def test_create_and_update(self, session: Session, test_user_and_project):
+        user, project = test_user_and_project
+        service = GoalService()
+        plain = service.create_goal(
+            session, GoalCreate(project_id=project.id, title="Plain"), user.id
+        )
+        bonus = service.create_goal(
+            session,
+            GoalCreate(project_id=project.id, title="Bonus", commitment="stretch"),
+            user.id,
+        )
+        assert (plain.commitment, bonus.commitment) == ("required", "stretch")
+
+        updated = service.update_goal(
+            session, plain.id, user.id, GoalUpdate(commitment="optional")
+        )
+        assert updated.commitment == "optional"
+
+    @pytest.mark.parametrize("value", [None, "maybe"])
+    @pytest.mark.parametrize("model", [GoalUpdate, TaskUpdate])
+    def test_update_rejects_null_and_unknown_values(self, model, value):
+        with pytest.raises(ValidationError):
+            model(commitment=value)
 
 
 class TestGoalDueDate:

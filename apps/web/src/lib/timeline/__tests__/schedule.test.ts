@@ -558,3 +558,141 @@ describe('buildSchedule', () => {
     expect(tasks[2]!.planned!.start.getTime()).toBe(NOW.getTime() + HALF_WEEK)
   })
 })
+
+describe('buildSchedule with optional and stretch work', () => {
+  const build = (goals: TimelineGoal[]) => buildSchedule(project(goals), { weeklyHours: 20, now: NOW })
+  const at = (halfWeeks: number) => NOW.getTime() + halfWeeks * HALF_WEEK
+
+  it('treats data without a commitment as required', () => {
+    const schedule = build([goal('a')])
+
+    expect(schedule.goals[0]).toMatchObject({ commitment: 'required', scheduledAs: 'required', extras: [] })
+    expect(schedule.extras).toEqual([])
+  })
+
+  it('projects the completion of the required work only, then optional, then stretch', () => {
+    const schedule = build([
+      goal('stretch', { commitment: 'stretch', due_date: '2026-11-07T00:00:00+09:00' }),
+      goal('optional', { commitment: 'optional', status: 'in_progress' }),
+      goal('required'),
+    ])
+
+    expect(schedule.goals.map((item) => item.id)).toEqual(['required', 'optional', 'stretch'])
+    expect(schedule.projectedEnd?.getTime()).toBe(at(1))
+    expect(schedule.totals).toMatchObject({ estimateHours: 10, remainingHours: 10 })
+    expect(schedule.extras).toMatchObject([
+      { commitment: 'optional', remainingHours: 10, projectedEnd: new Date(at(2)) },
+      { commitment: 'stretch', remainingHours: 10, projectedEnd: new Date(at(3)) },
+    ])
+    // The stretch goal misses its due date, but that is no risk to the plan.
+    expect(schedule.goals[2]!.delayDays).toBeGreaterThan(0)
+    expect(schedule.lateGoalCount).toBe(0)
+  })
+
+  it('finishes a goal without its optional tasks, which follow all required work', () => {
+    const schedule = build([
+      goal('a', { tasks: [task({ id: 'extra', commitment: 'optional' }), task({ id: 'core' })] }),
+      goal('b', { dependencies: ['a'] }),
+    ])
+    const [a, b] = schedule.goals
+
+    expect(a!.finish.getTime()).toBe(at(1))
+    expect(b!.planned!.start.getTime()).toBe(at(1))
+    expect(a).toMatchObject({ commitment: 'required', estimateHours: 10, remainingHours: 10 })
+    expect(a!.extras).toMatchObject([
+      { commitment: 'optional', remainingHours: 10, planned: { start: new Date(at(2)), end: new Date(at(3)) } },
+    ])
+    expect(a!.end.getTime()).toBe(at(3))
+    expect(a!.tasks).toMatchObject([
+      { id: 'core', isExtra: false, planned: { start: new Date(at(0)) } },
+      { id: 'extra', isExtra: true, planned: { start: new Date(at(2)) } },
+    ])
+    expect(schedule.projectedEnd?.getTime()).toBe(at(2))
+  })
+
+  it('keeps a task at most as firm as its goal', () => {
+    const schedule = build([
+      goal('a', { commitment: 'optional', tasks: [task(), task({ commitment: 'stretch' })] }),
+    ])
+
+    expect(schedule.projectedEnd).toBeNull()
+    expect(schedule.goals[0]!.tasks.map((item) => item.commitment)).toEqual(['optional', 'stretch'])
+    expect(schedule.goals[0]!.extras.map((item) => item.commitment)).toEqual(['stretch'])
+  })
+
+  it('treats a goal whose tasks are all optional as optional', () => {
+    const schedule = build([goal('a', { tasks: [task({ commitment: 'optional' })] })])
+
+    expect(schedule.goals[0]).toMatchObject({ commitment: 'optional', remainingHours: 10, extras: [] })
+    expect(schedule.projectedEnd).toBeNull()
+  })
+
+  it('counts an optional goal as required while a required goal depends on it', () => {
+    const goals = (status: TimelineGoal['status']) =>
+      build([
+        goal('base', { commitment: 'optional' }),
+        goal('middle', { commitment: 'stretch', dependencies: ['base'] }),
+        goal('top', { dependencies: ['middle'], status }),
+      ])
+
+    const open = goals('pending')
+    expect(open.goals.map((item) => item.id)).toEqual(['base', 'middle', 'top'])
+    expect(open.goals.map((item) => item.scheduledAs)).toEqual(['required', 'required', 'required'])
+    expect(open.goals[0]!.commitment).toBe('optional')
+    expect(open.projectedEnd?.getTime()).toBe(at(3))
+    expect(open.totals.remainingHours).toBe(30)
+    expect(open.hasCycle).toBe(false)
+
+    const finished = goals('completed')
+    expect(finished.projectedEnd).toBeNull()
+    expect(finished.goals.map((item) => item.scheduledAs)).toEqual(['required', 'optional', 'stretch'])
+  })
+
+  it('does not let the deadline of an optional goal reorder required work', () => {
+    const schedule = build([
+      goal('first'),
+      goal('second'),
+      goal('bonus', {
+        commitment: 'optional',
+        dependencies: ['second'],
+        due_date: '2026-11-08T00:00:00+09:00',
+      }),
+    ])
+
+    expect(schedule.goals.map((item) => item.id)).toEqual(['first', 'second', 'bonus'])
+  })
+
+  it('reports finished required work as done while extras remain', () => {
+    const schedule = build([
+      goal('a', {
+        tasks: [
+          task({ status: 'completed', actual_hours: 8 }),
+          task({ commitment: 'optional', actual_hours: 2 }),
+        ],
+      }),
+    ])
+
+    expect(schedule.totals).toMatchObject({ remainingHours: 0, actualHours: 8, progress: 1 })
+    expect(schedule.goals[0]!.finish).toEqual(NOW)
+    expect(schedule.extras).toMatchObject([{ remainingHours: 8, doneHours: 2, actualHours: 2 }])
+  })
+
+  it('still detects a dependency cycle across commitments', () => {
+    const schedule = build([
+      goal('a', { dependencies: ['b'] }),
+      goal('b', { commitment: 'stretch', dependencies: ['a'] }),
+    ])
+
+    expect(schedule.hasCycle).toBe(true)
+    expect(schedule.goals).toHaveLength(2)
+  })
+
+  it('ignores cancelled optional tasks', () => {
+    const schedule = build([
+      goal('a', { tasks: [task(), task({ commitment: 'optional', status: 'cancelled', actual_hours: 1 })] }),
+    ])
+
+    expect(schedule.extras).toEqual([])
+    expect(schedule.goals[0]!.actualHours).toBe(1)
+  })
+})

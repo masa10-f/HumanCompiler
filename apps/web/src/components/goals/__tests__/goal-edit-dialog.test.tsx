@@ -81,6 +81,17 @@ describe('GoalEditDialog deadline payload', () => {
     });
   });
 
+  it.each([
+    [undefined, 'required'],
+    ['stretch', 'stretch'],
+  ] as const)('keeps the commitment (%s) when saving other fields', async (commitment, sent) => {
+    renderDialog({ ...baseGoal, commitment });
+    fireEvent.click(screen.getByRole('button', { name: '更新' }));
+
+    await waitFor(() => expect(mockUpdateGoal).toHaveBeenCalled());
+    expect(mockUpdateGoal.mock.calls[0][0].data.commitment).toBe(sent);
+  });
+
   it('sends a selected deadline as JST start of day', async () => {
     renderDialog({ ...baseGoal, due_date: null });
 

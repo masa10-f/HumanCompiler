@@ -3,6 +3,8 @@
  * @description ゴールの状態管理、依存関係、CRUD操作の型を定義
  */
 
+import type { Commitment } from './commitment';
+
 /**
  * ゴールのステータス
  * @description ゴールの進捗状態を表す
@@ -73,6 +75,8 @@ export interface Goal {
   created_at: string;
   /** 更新日時 (ISO 8601形式) */
   updated_at: string;
+  /** 区分（必須・任意・ストレッチ） */
+  commitment?: Commitment;
   /** 依存関係リスト */
   dependencies?: GoalDependency[];
 }
@@ -90,6 +94,8 @@ export interface GoalCreate {
   due_date?: string;
   /** 初期ステータス（デフォルト: pending） */
   status?: GoalStatus;
+  /** 区分（デフォルト: required） */
+  commitment?: Commitment;
   /** 所属プロジェクトID */
   project_id: string;
 }
@@ -107,6 +113,8 @@ export interface GoalUpdate {
   due_date?: string | null;
   /** ステータス */
   status?: GoalStatus;
+  /** 区分 */
+  commitment?: Commitment;
 }
 
 /**

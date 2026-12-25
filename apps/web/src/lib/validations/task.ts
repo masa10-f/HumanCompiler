@@ -1,4 +1,5 @@
 import * as z from 'zod';
+import { COMMITMENTS } from '@/types/commitment';
 
 export const TASK_TITLE_MAX_LENGTH = 200;
 // Plain text a task can be created with; it becomes the task's note.
@@ -25,6 +26,7 @@ export const taskBaseFormSchema = z.object({
     .min(1, '1以上で入力してください')
     .max(5, '5以下で入力してください')
     .optional(),
+  commitment: z.enum(COMMITMENTS).optional(),
 });
 
 export const taskCreateFormSchema = taskBaseFormSchema.extend({

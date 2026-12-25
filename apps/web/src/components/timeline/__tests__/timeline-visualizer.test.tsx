@@ -53,4 +53,21 @@ describe('TimelineVisualizer', () => {
     expect(container.querySelector('[data-goal-row="done"]')).not.toBeNull()
     expect(screen.getAllByRole('region', { name: '完了した前提の詳細' }).length).toBeGreaterThan(0)
   })
+
+  it('counts only required work in the figures and says what else is planned', () => {
+    const { container } = render(
+      <TimelineVisualizer
+        data={{ ...data, goals: [...data.goals, { ...goal('bonus', 'おまけ', 'pending'), commitment: 'stretch' }] }}
+        isLoading={false}
+        weeklyWorkHours={20}
+        onRefresh={jest.fn()}
+      />,
+    )
+
+    expect(screen.getByText('必須ゴール 1 / 2 完了')).toBeInTheDocument()
+    expect(screen.getByText('10h')).toBeInTheDocument()
+    expect(screen.getByText(/ストレッチ: 残り 10h、/)).toBeInTheDocument()
+    expect(container.querySelector('[data-goal-row="bonus"]')).toHaveTextContent('ストレッチ')
+    expect(container.querySelector('[data-goal-row="next"]')).not.toHaveTextContent('ストレッチ')
+  })
 })

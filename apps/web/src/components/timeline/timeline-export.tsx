@@ -11,7 +11,8 @@ import { HEADER_HEIGHT, type ChartLayout } from '@/lib/timeline/chart-layout'
 import { estimateTextWidth, formatJstDate } from '@/lib/timeline/geometry'
 import type { TimelineSchedule } from '@/lib/timeline/types'
 import { formatHours } from '@/lib/timeline/utils'
-import { ChartBody, ChartCorner, ChartHeader, ChartLabels } from './timeline-chart-layers'
+import { commitmentLabels } from '@/types/commitment'
+import { ChartBody, ChartCorner, ChartHeader, ChartLabels, COMMITMENT_DASH } from './timeline-chart-layers'
 import { LIGHT_PALETTE, TIMELINE_FONT_FAMILY, type TimelinePalette } from './timeline-palette'
 
 const TITLE_HEIGHT = 72
@@ -36,21 +37,33 @@ export function TimelineExportDocument({
   const width = layout.labelWidth + layout.width
   const bodyTop = TITLE_HEIGHT + HEADER_HEIGHT
   const height = bodyTop + layout.height + LEGEND_HEIGHT
+  const hasExtras = schedule.extras.length > 0
   const summary = [
     `${formatJstDate(schedule.now, true)} 時点`,
     `進捗 ${Math.round(schedule.totals.progress * 100)}%`,
     `残り ${formatHours(schedule.totals.remainingHours)}`,
     schedule.projectedEnd ? `完了見込み ${formatJstDate(schedule.projectedEnd, true)}` : null,
+    hasExtras
+      ? `必須以外の残り ${schedule.extras
+          .map((extra) => `${commitmentLabels[extra.commitment]} ${formatHours(extra.remainingHours)}`)
+          .join('、')}`
+      : null,
     `週${schedule.weeklyHours}h で計画`,
   ]
     .filter(Boolean)
     .join('  ·  ')
 
-  const legend: Array<{ label: string; fill: string; stroke?: string }> = [
+  const legend: Array<{ label: string; fill: string; stroke?: string; dash?: string }> = [
     { label: '完了', fill: palette.done },
     { label: '実施済み（進行中）', fill: palette.active },
     { label: '残り作業の見込み', fill: palette.activeSoft, stroke: palette.activeStroke },
     { label: '未着手の見込み', fill: palette.plannedSoft, stroke: palette.plannedStroke },
+    ...schedule.extras.map(({ commitment }) => ({
+      label: commitmentLabels[commitment],
+      fill: palette.background,
+      stroke: palette.plannedStroke,
+      dash: COMMITMENT_DASH[commitment],
+    })),
   ]
   let legendX = 24
 
@@ -101,7 +114,7 @@ export function TimelineExportDocument({
           legendX += 30 + estimateTextWidth(item.label, 11) + 22
           return (
             <g key={item.label}>
-              <rect x={x} y={-9} width={22} height={11} rx={3} fill={item.fill} stroke={item.stroke} />
+              <rect x={x} y={-9} width={22} height={11} rx={3} fill={item.fill} stroke={item.stroke} strokeDasharray={item.dash} />
               <text x={x + 30} y={0.5} fontSize={11} fill={palette.textMuted}>
                 {item.label}
               </text>

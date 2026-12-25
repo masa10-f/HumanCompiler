@@ -1,4 +1,5 @@
 import { toJSTStartOfDayISOString } from '@/lib/date-utils';
+import type { Commitment } from '@/types/commitment';
 import type { TaskStatus, TaskUpdate, WorkType } from '@/types/task';
 
 interface TaskEditPayloadInput {
@@ -8,6 +9,7 @@ interface TaskEditPayloadInput {
   status: TaskStatus;
   work_type?: WorkType;
   priority?: number;
+  commitment?: Commitment;
 }
 
 function toDueDatePayload(dueDate?: string): string | null | undefined {
@@ -23,5 +25,6 @@ export function buildTaskEditUpdatePayload(data: TaskEditPayloadInput): TaskUpda
     status: data.status,
     work_type: data.work_type || 'light_work',
     priority: data.priority || 3,
+    commitment: data.commitment,
   };
 }

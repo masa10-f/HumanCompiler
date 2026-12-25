@@ -12,6 +12,9 @@ class TaskTimelineData(BaseModel):
     status: str
     estimate_hours: float
     due_date: str | None
+    # The task's own setting: required, optional or stretch. The goal's applies
+    # on top of it (a task is at most as firm as its goal).
+    commitment: str
     created_at: str
     updated_at: str
     progress_percentage: float
@@ -35,6 +38,8 @@ class GoalTimelineData(BaseModel):
     start_date: str | None
     end_date: str | None
     due_date: str | None
+    # required, optional or stretch
+    commitment: str
     dependencies: list[str]
     created_at: str
     updated_at: str
