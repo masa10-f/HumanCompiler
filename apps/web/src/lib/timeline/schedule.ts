@@ -255,14 +255,14 @@ export function buildSchedule(
 
   // A goal needs its predecessors, so they are at least as firm as it. One that
   // is finished stays counted that way, so finishing it never lowers progress;
-  // one still open after its successor finished was not needed after all.
+  // one still open after its successor's own work finished was not needed after all.
   // Ranks only ever drop, so this ends even with dependency cycles.
   const firmed = visibleGoals.map((goal) => goal.id)
   while (firmed.length > 0) {
     const draft = drafts.get(firmed.pop()!)!
     for (const depId of draft.deps) {
       const dep = drafts.get(depId)!
-      if (draft.phase === 'done' && dep.phase !== 'done') continue
+      if ((draft.phase === 'done' || draft.workDone) && dep.phase !== 'done') continue
       if (dep.plannedRank <= draft.plannedRank) continue
       dep.plannedRank = draft.plannedRank
       firmed.push(depId)
@@ -321,7 +321,10 @@ export function buildSchedule(
     /** An extra has a phase of its own: its goal being started does not start it. */
     phase: GoalPhase
     draft: GoalDraft
-    /** Goals that must be planned first. An extra's own goal is firmer, so it already is. */
+    /**
+     * Goals that must be planned first. An extra's own goal is firmer, so it
+     * already is, and so are that goal's prerequisites while its work is open.
+     */
     deps: string[]
   }
   const extraId = (goalId: string, commitment: ExtraCommitment) => `${goalId}:${commitment}`
@@ -335,7 +338,8 @@ export function buildSchedule(
         deadline: deadlineFor(id),
         phase: draft.phase,
         draft,
-        deps: openDepsOf(id),
+        // Finished work waits for nothing; only the extras are still to come.
+        deps: draft.workDone ? [] : openDepsOf(id),
       },
       ...draft.extras
         .filter((extra) => extra.remainingHours > 0)
@@ -346,7 +350,11 @@ export function buildSchedule(
           deadline: deadlineOf(draft.dueDate)?.getTime() ?? Infinity,
           phase: extra.doneHours > 0 ? ('active' as const) : ('planned' as const),
           draft,
-          deps: [],
+          deps: draft.workDone
+            ? openDepsOf(id).filter(
+                (depId) => drafts.get(depId)!.plannedRank <= rankOf(extra.commitment),
+              )
+            : [],
         })),
     ]
   })
