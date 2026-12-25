@@ -765,6 +765,23 @@ describe('buildSchedule with optional and stretch work', () => {
     expect(byId.get('a')!.extras[0]!.planned!.start).toEqual(byId.get('b')!.planned!.end)
   })
 
+  it('firms a prerequisite only as far as the remaining extras need it', () => {
+    const schedule = build([
+      goal('b', { commitment: 'stretch' }),
+      goal('a', {
+        status: 'in_progress',
+        dependencies: ['b'],
+        tasks: [task({ status: 'completed' }), task({ commitment: 'optional' })],
+      }),
+    ])
+
+    const byId = new Map(schedule.goals.map((g) => [g.id, g]))
+    expect(byId.get('b')!.scheduledAs).toBe('optional')
+    expect(byId.get('a')!.extras[0]!.planned!.start).toEqual(byId.get('b')!.planned!.end)
+    expect(schedule.projectedEnd).toBeNull()
+    expect(schedule.hasCycle).toBe(false)
+  })
+
   it('still detects a dependency cycle across commitments', () => {
     const schedule = build([
       goal('a', { dependencies: ['b'] }),

@@ -255,16 +255,25 @@ export function buildSchedule(
 
   // A goal needs its predecessors, so they are at least as firm as it. One that
   // is finished stays counted that way, so finishing it never lowers progress;
-  // one still open after its successor's own work finished was not needed after all.
+  // one still open after its successor's own work finished was not needed for that
+  // work, only for the extras that are left.
   // Ranks only ever drop, so this ends even with dependency cycles.
   const firmed = visibleGoals.map((goal) => goal.id)
   while (firmed.length > 0) {
     const draft = drafts.get(firmed.pop()!)!
+    const openRank =
+      draft.phase === 'done' || draft.workDone
+        ? Math.min(
+            ...draft.extras
+              .filter((extra) => extra.remainingHours > 0)
+              .map((extra) => rankOf(extra.commitment)),
+          )
+        : draft.plannedRank
     for (const depId of draft.deps) {
       const dep = drafts.get(depId)!
-      if ((draft.phase === 'done' || draft.workDone) && dep.phase !== 'done') continue
-      if (dep.plannedRank <= draft.plannedRank) continue
-      dep.plannedRank = draft.plannedRank
+      const neededRank = dep.phase === 'done' ? draft.plannedRank : openRank
+      if (dep.plannedRank <= neededRank) continue
+      dep.plannedRank = neededRank
       firmed.push(depId)
     }
   }
@@ -350,11 +359,7 @@ export function buildSchedule(
           deadline: deadlineOf(draft.dueDate)?.getTime() ?? Infinity,
           phase: extra.doneHours > 0 ? ('active' as const) : ('planned' as const),
           draft,
-          deps: draft.workDone
-            ? openDepsOf(id).filter(
-                (depId) => drafts.get(depId)!.plannedRank <= rankOf(extra.commitment),
-              )
-            : [],
+          deps: draft.workDone ? openDepsOf(id) : [],
         })),
     ]
   })
