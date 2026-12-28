@@ -17,7 +17,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import { workTypeLabels } from '@/types/task';
+import { taskPriorityLabels, workTypeLabels } from '@/types/task';
 
 type TextControl = 'text' | 'textarea' | 'number' | 'date';
 type Control = TextControl | 'work_type' | 'priority';
@@ -48,7 +48,6 @@ export const FIELD_SPECS: Record<string, FieldSpec> = {
 
 // Radix Select cannot hold an empty item value, so "unset" gets a placeholder value.
 export const UNSET = '__unset__';
-export const PRIORITIES = ['1', '2', '3', '4', '5'] as const;
 
 interface OptionSelectProps {
   id: string;
@@ -154,7 +153,7 @@ export function FieldControl({ id, field, value, onChange, disabled }: FieldCont
           id={id}
           value={value}
           onChange={onChange}
-          options={PRIORITIES.map((p) => ({ value: p, label: p }))}
+          options={Object.entries(taskPriorityLabels).map(([v, label]) => ({ value: v, label }))}
           allowUnset
           disabled={disabled}
         />

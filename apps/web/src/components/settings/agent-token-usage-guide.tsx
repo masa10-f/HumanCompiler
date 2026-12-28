@@ -43,7 +43,7 @@ const REQUEST_FIELDS = [
   {
     name: "priority",
     required: false,
-    description: "優先度 1（最高）〜5（最低）、デフォルト 3",
+    description: "優先度 1（最高） / 2（高） / 3（中、デフォルト） / 4（低） / 5（最低）",
   },
   {
     name: "status",

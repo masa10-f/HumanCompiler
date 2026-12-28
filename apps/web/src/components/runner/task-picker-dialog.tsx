@@ -16,7 +16,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { goalsApi, tasksApi } from '@/lib/api';
 import { useProjectOptions } from '@/hooks/use-project-query';
-import type { TaskWorkspaceItem } from '@/types/task';
+import { taskPriorityLabels, type TaskWorkspaceItem } from '@/types/task';
 
 type PickerView = 'recommended' | 'today' | 'recent' | 'all';
 
@@ -190,7 +190,9 @@ export function TaskPickerDialog({
                       {task.planned_today_unplaced ? '今日・未配置' : '今日'}
                     </Badge>
                   )}
-                  <Badge variant="outline">P{task.priority}</Badge>
+                  <Badge variant="outline">
+                    優先度 {taskPriorityLabels[task.priority] ?? task.priority}
+                  </Badge>
                 </div>
               </div>
             </button>

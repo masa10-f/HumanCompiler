@@ -6,7 +6,7 @@
 
 import type { ReactNode } from 'react';
 import { safeFormatJapaneseDate } from '@/lib/date-utils';
-import { workTypeLabels, type WorkType } from '@/types/task';
+import { taskPriorityLabels, workTypeLabels, type WorkType } from '@/types/task';
 import type { Proposal } from '@/types/proposal';
 
 const DELETED = '（削除済み）';
@@ -52,6 +52,11 @@ function workType(value: unknown): string | null {
   const t = text(value);
   if (t === null) return null;
   return Object.prototype.hasOwnProperty.call(workTypeLabels, t) ? workTypeLabels[t as WorkType] : t;
+}
+
+function priority(value: unknown): string | null {
+  const t = text(value);
+  return t === null ? null : (taskPriorityLabels[Number(t)] ?? t);
 }
 
 function Row({ label, value }: { label: string; value: ReactNode }) {
@@ -101,7 +106,7 @@ function workFields(payload: UnknownRecord): ReactNode {
       <Row label="見積もり" value={hours(payload.estimate_hours)} />
       <Row label="期限" value={dueDate(payload.due_date)} />
       <Row label="作業種別" value={workType(payload.work_type)} />
-      <Row label="優先度" value={text(payload.priority)} />
+      <Row label="優先度" value={priority(payload.priority)} />
     </>
   );
 }

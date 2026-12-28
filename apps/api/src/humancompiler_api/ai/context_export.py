@@ -24,6 +24,7 @@ from sqlmodel import Session, col, or_, select
 from humancompiler_api.ai.note_text import load_note_text_lengths, load_note_texts
 from humancompiler_api.ai.report_generator import TASK_STATUS_LABELS
 from humancompiler_api.common.error_handlers import ResourceNotFoundError
+from humancompiler_api.common.labels import PRIORITY_LABELS
 from humancompiler_api.models import (
     DailyPlanDocument,
     Goal,
@@ -51,7 +52,6 @@ PROJECT_STATUS_LABELS = {
     **TASK_STATUS_LABELS,
     ProjectStatus.PAUSED.value: "一時停止",
 }
-PRIORITY_LABELS = {1: "最高", 2: "高", 3: "中", 4: "低", 5: "最低"}
 CHECKOUT_TYPE_LABELS = {
     "manual": "手動",
     "scheduled": "予定通り",

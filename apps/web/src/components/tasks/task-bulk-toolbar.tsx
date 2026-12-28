@@ -19,10 +19,11 @@ import { tasksApi } from '@/lib/api';
 import { getJSTDateString } from '@/lib/date-utils';
 import { queryKeys } from '@/lib/query-keys';
 import type { Goal } from '@/types/goal';
-import type {
-  BulkTaskMutation,
-  BulkTaskPreview,
-  TaskStatus,
+import {
+  taskPriorityLabels,
+  type BulkTaskMutation,
+  type BulkTaskPreview,
+  type TaskStatus,
 } from '@/types/task';
 
 type BulkAction =
@@ -34,6 +35,15 @@ type BulkAction =
   | 'daily_add'
   | 'daily_remove'
   | 'natural';
+
+type BulkDiff = BulkTaskPreview['items'][number]['diffs'][number];
+
+function formatDiff({ field, before, after }: BulkDiff): string {
+  const isPriority = field === 'priority';
+  const format = (value: unknown) =>
+    (isPriority && taskPriorityLabels[Number(value)]) || String(value ?? 'なし');
+  return `${isPriority ? '優先度' : field}: ${format(before)} → ${format(after)}`;
+}
 
 interface TaskBulkToolbarProps {
   selectedTaskIds: string[];
@@ -141,8 +151,8 @@ export function TaskBulkToolbar({
             </select>
           )}
           {action === 'priority' && (
-            <select className="h-9 rounded-md border bg-background px-2 text-sm" value={value} onChange={(e) => setValue(e.target.value)}>
-              {[1, 2, 3, 4, 5].map((priority) => <option key={priority} value={priority}>P{priority}</option>)}
+            <select aria-label="変更後の優先度" className="h-9 rounded-md border bg-background px-2 text-sm" value={value} onChange={(e) => setValue(e.target.value)}>
+              {Object.entries(taskPriorityLabels).map(([priority, label]) => <option key={priority} value={priority}>{label}</option>)}
             </select>
           )}
           {action === 'goal' && (
@@ -159,7 +169,7 @@ export function TaskBulkToolbar({
           {action === 'natural' && (
             <div className="relative min-w-64 flex-1">
               <Bot className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input className="h-9 pl-9" value={instruction} onChange={(e) => setInstruction(e.target.value)} placeholder="例: すべて来週に移して優先度を2にする" />
+              <Input className="h-9 pl-9" value={instruction} onChange={(e) => setInstruction(e.target.value)} placeholder="例: すべて来週に移して優先度を「高」にする" />
             </div>
           )}
           <Button size="sm" onClick={runPreview} disabled={isPreviewing || (action === 'natural' && !instruction.trim())}>
@@ -184,7 +194,7 @@ export function TaskBulkToolbar({
                   <div className="mt-1 text-xs text-muted-foreground">変更なし</div>
                 ) : item.diffs.map((diff) => (
                   <div key={diff.field} className="mt-1 text-xs">
-                    {diff.field}: {String(diff.before ?? 'なし')} → {String(diff.after ?? 'なし')}
+                    {formatDiff(diff)}
                   </div>
                 ))}
               </div>

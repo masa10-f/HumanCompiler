@@ -157,7 +157,7 @@ SCHEDULER_CONFIG_CONTROLS: tuple[dict[str, Any], ...] = (
         "max": 20,
         "step": 1,
         "visibility": "essential",
-        "help": "優先度番号をスコアへ変換するときの基準値",
+        "help": "優先度をスコアへ変換するときの基準値",
     },
     {
         "key": "deadline_soon_days",

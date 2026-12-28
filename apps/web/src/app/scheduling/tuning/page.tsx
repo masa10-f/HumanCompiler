@@ -114,7 +114,7 @@ const preferenceControls: PreferenceControl[] = [
   {
     key: 'priority',
     label: '優先度',
-    description: 'タスクの優先度番号をスケジュール順へどれだけ反映するかを決めます。',
+    description: 'タスクの優先度をスケジュール順へどれだけ反映するかを決めます。',
     icon: Flag,
     options: [
       { value: 'flat', label: '控えめ', description: '優先度差を弱めます' },
