@@ -47,4 +47,36 @@ describe('TaskDependencyMap', () => {
     expect(screen.getByText(/214 件あります/)).toBeInTheDocument()
     expect(screen.getByText(/200 件以下/)).toBeInTheDocument()
   })
+
+  it('names the priority of a task in Japanese', () => {
+    render(
+      <TaskDependencyMap
+        graph={{
+          nodes: [{
+            id: 'task-1',
+            title: 'Task one',
+            status: 'pending',
+            project_id: 'p1',
+            project_title: 'Project',
+            goal_id: 'g1',
+            goal_title: 'Goal',
+            priority: 2,
+            due_date: null,
+            is_context: false,
+          }],
+          edges: [],
+          total: 1,
+          node_count: 1,
+          exceeds_limit: false,
+          limit: 200,
+        }}
+        isLoading={false}
+        isError={false}
+        selectedTaskId={null}
+        onSelectTask={jest.fn()}
+      />,
+    )
+
+    expect(screen.getByText('優先度 高')).toBeInTheDocument()
+  })
 })

@@ -20,6 +20,7 @@ import {
 } from '@/components/ui/table';
 import { useAuth } from '@/hooks/use-auth';
 import { triageApi } from '@/lib/api';
+import { triageReasonLabel } from '@/lib/triage-reason-label';
 import type { TriageItem, TriageRecommendation, TriageRun } from '@/types/triage';
 import { taskPriorityLabels, workTypeLabels } from '@/types/task';
 
@@ -162,7 +163,7 @@ export default function TriagePage() {
                 <div className="mt-1 flex flex-wrap gap-1">
                   {item.reason_codes.slice(0, 3).map((reason) => (
                     <Badge key={reason} variant="secondary" className="text-[10px]">
-                      {reason}
+                      {triageReasonLabel(reason)}
                     </Badge>
                   ))}
                 </div>

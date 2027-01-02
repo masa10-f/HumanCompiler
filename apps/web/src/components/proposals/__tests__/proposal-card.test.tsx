@@ -89,6 +89,7 @@ describe('ProposalCard', () => {
       expect(screen.getByText('Parent goal')).toBeInTheDocument();
       expect(screen.getByText('2.5h')).toBeInTheDocument();
       expect(screen.getByText('集中作業')).toBeInTheDocument();
+      expect(screen.getByText('低')).toBeInTheDocument();
     });
 
     it('renders a quick task', () => {

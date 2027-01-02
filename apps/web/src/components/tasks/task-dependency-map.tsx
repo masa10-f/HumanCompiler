@@ -24,9 +24,10 @@ import {
   TASK_GRAPH_NODE_HEIGHT,
   TASK_GRAPH_NODE_WIDTH,
 } from "@/lib/tasks/dependency-graph-layout";
-import type {
-  TaskDependencyGraphNode,
-  TaskDependencyGraphResponse,
+import {
+  taskPriorityLabels,
+  type TaskDependencyGraphNode,
+  type TaskDependencyGraphResponse,
 } from "@/types/task";
 
 interface TaskDependencyMapProps {
@@ -302,7 +303,7 @@ export function TaskDependencyMap({
                     {compactTitle(`${node.project_title} › ${node.goal_title}`)}
                   </text>
                   <text x={14} y={94} fontSize={10} fill="#64748b">
-                    優先度 {node.priority}
+                    優先度 {taskPriorityLabels[node.priority] ?? node.priority}
                     {node.is_context ? " · フィルター外" : ""}
                   </text>
                 </g>

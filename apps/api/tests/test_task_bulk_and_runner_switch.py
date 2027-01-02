@@ -1,5 +1,8 @@
+import json
 from datetime import UTC, datetime, timedelta, timezone
 from decimal import Decimal
+from types import SimpleNamespace
+from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
 import pytest
@@ -11,6 +14,7 @@ from humancompiler_api.models import (
     SwitchDisposition,
     TaskCreate,
     TaskStatus,
+    UserSettings,
     WorkSessionStartRequest,
     WorkSessionSwitchRequest,
 )
@@ -309,6 +313,55 @@ def test_natural_language_preview_without_api_key_does_not_write(session, test_u
     session.refresh(task)
     assert task.priority == 3
     assert task.updated_at == original_updated_at
+
+
+def test_natural_language_prompt_maps_priority_names_to_numbers(session, test_user_id):
+    data = create_test_data(session, test_user_id)
+    task = TaskService().create_task(
+        session,
+        TaskCreate(
+            goal_id=data["goal"].id,
+            title="Raise priority",
+            estimate_hours=Decimal("1"),
+        ),
+        test_user_id,
+    )
+    session.add(
+        UserSettings(
+            id=uuid4(), user_id=test_user_id, openai_api_key_encrypted="encrypted"
+        )
+    )
+    session.commit()
+    content = json.dumps(
+        {
+            "interpretation": "優先度を「高」に変更",
+            "mutations": [{"task_id": str(task.id), "patch": {"priority": 2}}],
+        }
+    )
+    client = MagicMock()
+    client.chat.completions.create.return_value = SimpleNamespace(
+        choices=[SimpleNamespace(message=SimpleNamespace(content=content))]
+    )
+
+    with (
+        patch("humancompiler_api.routers.tasks.OpenAI", return_value=client),
+        patch("humancompiler_api.routers.tasks.get_crypto_service") as crypto,
+    ):
+        crypto.return_value.decrypt.return_value = "key"
+        preview = preview_natural_language_bulk_changes(
+            NaturalLanguageBulkRequest(
+                instruction="優先度を「高」にする", task_ids=[task.id]
+            ),
+            session,
+            _auth(test_user_id),
+        )
+
+    messages = client.chat.completions.create.call_args.kwargs["messages"]
+    patch_schema = json.loads(messages[1]["content"])["schema"]["mutations"][0]["patch"]
+    assert patch_schema["priority"] == "integer 1..5 (1=最高, 2=高, 3=中, 4=低, 5=最低)"
+    assert [
+        (diff.field, diff.before, diff.after) for diff in preview.items[0].diffs
+    ] == [("priority", 3, 2)]
 
 
 def test_runner_rejects_completed_target_without_ending_current_session(

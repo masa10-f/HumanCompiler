@@ -29,6 +29,7 @@ from humancompiler_api.routers.tasks import (
     build_workspace_items,
     get_task_dependency_context,
     get_task_dependency_graph,
+    get_task_recommendations,
     get_task_workspace_summary,
 )
 from humancompiler_api.services import (
@@ -232,6 +233,26 @@ def test_workspace_summary_uses_lightweight_aggregate_query(
 
     assert summary.total == 1
     assert summary.ready == 1
+
+
+def test_recommendation_reason_names_priority_in_japanese(session, test_user_id):
+    data = create_test_data(session, test_user_id)
+    TaskService().create_task(
+        session,
+        TaskCreate(
+            goal_id=data["goal"].id,
+            title="High priority",
+            estimate_hours=Decimal("1"),
+            priority=2,
+        ),
+        test_user_id,
+    )
+
+    recommendations = get_task_recommendations(
+        session, AuthUser(user_id=test_user_id, email="test@example.com")
+    )
+
+    assert [item.reason for item in recommendations] == ["優先度 高"]
 
 
 def test_workspace_summary_treats_task_due_now_as_overdue(session, test_user_id):

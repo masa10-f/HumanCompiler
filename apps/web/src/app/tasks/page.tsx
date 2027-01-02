@@ -58,7 +58,7 @@ import type {
   TaskWorkspaceFilters,
   TaskWorkspaceItem,
 } from "@/types/task";
-import { taskStatusLabels } from "@/types/task";
+import { taskPriorityLabels, taskStatusLabels } from "@/types/task";
 
 type Preset = TaskWorkspacePreset;
 
@@ -216,7 +216,7 @@ function TaskRow({
           <span className="mr-2 text-xs text-muted-foreground lg:hidden">
             優先度
           </span>
-          P{task.priority}
+          {taskPriorityLabels[task.priority] ?? task.priority}
         </div>
         <div className="flex gap-2">
           <Button size="sm" variant="outline" onClick={onOpen}>

@@ -123,6 +123,7 @@ describe('ProposalEditForm', () => {
     expect(screen.getByLabelText('説明')).toHaveValue('Old description');
     expect(screen.getByLabelText('見積もり時間（時間）')).toHaveValue(2);
     expect(screen.getByLabelText('期限')).toHaveValue('2026-11-11');
+    expect(screen.getByRole('combobox', { name: '優先度' })).toHaveTextContent('中');
   });
 
   it('sends only the changed title as an edited payload', async () => {

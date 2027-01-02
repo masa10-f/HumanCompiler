@@ -15,6 +15,7 @@ from sqlmodel import Session, or_, select
 from humancompiler_api.openai_models import DEFAULT_OPENAI_MODEL
 
 from humancompiler_api.auth import AuthUser, get_current_user
+from humancompiler_api.common.labels import PRIORITY_LABELS
 from humancompiler_api.database import db
 from humancompiler_api.models import (
     ErrorResponse,
@@ -532,6 +533,9 @@ def preview_natural_language_bulk_changes(
             .where(Project.owner_id == owner_id)
         ).all()
         allowed_goal_ids = {goal.id for goal, _project in goals if goal.id is not None}
+        priority_scale = ", ".join(
+            f"{value}={label}" for value, label in PRIORITY_LABELS.items()
+        )
         client = OpenAI(api_key=api_key, timeout=30.0)
         model = settings.openai_model or DEFAULT_OPENAI_MODEL
         response = client.chat.completions.create(
@@ -554,13 +558,16 @@ def preview_natural_language_bulk_changes(
                             .date()
                             .isoformat(),
                             "schema": {
-                                "interpretation": "short Japanese summary",
+                                "interpretation": (
+                                    "short Japanese summary; write priorities by "
+                                    "their Japanese names, not as numbers"
+                                ),
                                 "mutations": [
                                     {
                                         "task_id": "one supplied UUID",
                                         "patch": {
                                             "status": "pending|in_progress|completed|cancelled",
-                                            "priority": "integer 1..5",
+                                            "priority": f"integer 1..5 ({priority_scale})",
                                             "due_date": "ISO datetime or null",
                                             "goal_id": "one supplied goal UUID",
                                         },
@@ -1055,7 +1062,7 @@ def get_task_recommendations(
             continue
 
         score = (6 - item.priority) * 20
-        reasons = [f"優先度が{item.priority}"]
+        reasons = [f"優先度 {PRIORITY_LABELS.get(item.priority, item.priority)}"]
         if item.status == TaskStatus.IN_PROGRESS:
             score += 20
             reasons.append("すでに作業中")
