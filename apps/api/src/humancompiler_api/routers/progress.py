@@ -71,7 +71,7 @@ def get_session() -> Generator[Session, None, None]:
     "/project/{project_id}",
     response_model=ProjectProgress,
 )
-async def get_project_progress(
+def get_project_progress(
     project_id: str,
     session: Annotated[Session, Depends(get_session)],
     current_user: Annotated[AuthUser, Depends(get_current_user)],
@@ -207,7 +207,7 @@ async def get_project_progress(
     "/goal/{goal_id}",
     response_model=GoalProgress,
 )
-async def get_goal_progress(
+def get_goal_progress(
     goal_id: str,
     session: Annotated[Session, Depends(get_session)],
     current_user: Annotated[AuthUser, Depends(get_current_user)],
@@ -297,7 +297,7 @@ async def get_goal_progress(
     "/task/{task_id}",
     response_model=TaskProgress,
 )
-async def get_task_progress(
+def get_task_progress(
     task_id: str,
     session: Annotated[Session, Depends(get_session)],
     current_user: Annotated[AuthUser, Depends(get_current_user)],

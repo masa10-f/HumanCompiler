@@ -57,7 +57,7 @@ def get_current_admin_user(
 
 
 @router.get("/performance", response_model=PerformanceReportResponse)
-async def get_performance_metrics(
+def get_performance_metrics(
     current_user: User = Depends(get_current_admin_user),
     db: Session = Depends(get_db),
 ) -> PerformanceReportResponse:
@@ -130,7 +130,7 @@ async def get_connection_pool_stats(
 
 
 @router.get("/performance/indexes", response_model=IndexAnalysisResponse)
-async def get_index_analysis(
+def get_index_analysis(
     current_user: User = Depends(get_current_admin_user),
     db: Session = Depends(get_db),
 ) -> IndexAnalysisResponse:
@@ -144,7 +144,7 @@ async def get_index_analysis(
 
 
 @router.get("/performance/tables", response_model=TableStatisticsResponse)
-async def get_table_statistics(
+def get_table_statistics(
     current_user: User = Depends(get_current_admin_user),
     db: Session = Depends(get_db),
 ) -> TableStatisticsResponse:

@@ -31,7 +31,7 @@ def get_session() -> Generator[Session, None, None]:
         409: {"model": ErrorResponse, "description": "User already exists"},
     },
 )
-async def create_user(
+def create_user(
     user_data: UserCreate,
     session: Annotated[Session, Depends(get_session)],
     current_user: Annotated[AuthUser, Depends(get_current_user)],
@@ -48,7 +48,7 @@ async def create_user(
         404: {"model": ErrorResponse, "description": "User not found"},
     },
 )
-async def get_current_user_profile(
+def get_current_user_profile(
     session: Annotated[Session, Depends(get_session)],
     current_user: Annotated[AuthUser, Depends(get_current_user)],
 ) -> UserResponse:
@@ -68,7 +68,7 @@ async def get_current_user_profile(
         404: {"model": ErrorResponse, "description": "User not found"},
     },
 )
-async def update_current_user_profile(
+def update_current_user_profile(
     user_data: UserUpdate,
     session: Annotated[Session, Depends(get_session)],
     current_user: Annotated[AuthUser, Depends(get_current_user)],

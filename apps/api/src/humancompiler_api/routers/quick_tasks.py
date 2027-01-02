@@ -58,7 +58,7 @@ def get_session() -> Generator[Session, None, None]:
         400: {"model": ErrorResponse, "description": "Invalid request"},
     },
 )
-async def create_quick_task(
+def create_quick_task(
     task_data: QuickTaskCreate,
     session: Annotated[Session, Depends(get_session)],
     current_user: Annotated[AuthUser, Depends(get_current_user)],
@@ -86,7 +86,7 @@ async def create_quick_task(
     response_model=list[QuickTaskResponse],
     include_in_schema=False,
 )
-async def get_quick_tasks(
+def get_quick_tasks(
     session: Annotated[Session, Depends(get_session)],
     current_user: Annotated[AuthUser, Depends(get_current_user)],
     skip: Annotated[int, Query(ge=0)] = 0,
@@ -124,7 +124,7 @@ async def get_quick_tasks(
         404: {"model": ErrorResponse, "description": "Quick task not found"},
     },
 )
-async def get_quick_task(
+def get_quick_task(
     task_id: str,
     session: Annotated[Session, Depends(get_session)],
     current_user: Annotated[AuthUser, Depends(get_current_user)],
@@ -150,7 +150,7 @@ async def get_quick_task(
         404: {"model": ErrorResponse, "description": "Quick task not found"},
     },
 )
-async def update_quick_task(
+def update_quick_task(
     task_id: str,
     task_data: QuickTaskUpdate,
     session: Annotated[Session, Depends(get_session)],
@@ -170,7 +170,7 @@ async def update_quick_task(
         404: {"model": ErrorResponse, "description": "Quick task not found"},
     },
 )
-async def delete_quick_task(
+def delete_quick_task(
     task_id: str,
     session: Annotated[Session, Depends(get_session)],
     current_user: Annotated[AuthUser, Depends(get_current_user)],
@@ -187,7 +187,7 @@ async def delete_quick_task(
         404: {"model": ErrorResponse, "description": "Quick task or goal not found"},
     },
 )
-async def convert_quick_task_to_task(
+def convert_quick_task_to_task(
     task_id: str,
     convert_data: QuickTaskConvertRequest,
     session: Annotated[Session, Depends(get_session)],

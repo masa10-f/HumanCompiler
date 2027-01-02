@@ -1608,7 +1608,7 @@ def quick_task_to_scheduler_task(quick_task: QuickTask) -> SchedulerTask:
 
 
 @router.post("/daily", response_model=DailyScheduleResponse)
-async def create_daily_schedule(
+def create_daily_schedule(
     request: DailyScheduleRequest,
     user_id: str = Depends(get_current_user_id),
     session: Session = Depends(db.get_session),
@@ -1637,7 +1637,7 @@ async def create_daily_schedule(
             task_source.project_id = request.project_id
 
         # Fetch tasks based on task source configuration
-        db_tasks = await _get_tasks_by_source(session, user_id, task_source)
+        db_tasks = _get_tasks_by_source(session, user_id, task_source)
 
         # Also fetch quick tasks (unclassified tasks) for all_tasks source
         quick_tasks = []
@@ -1940,7 +1940,7 @@ async def create_daily_schedule(
 
 
 @router.get("/test", response_model=dict[str, str])
-async def test_scheduler():
+def test_scheduler():
     """Test endpoint to verify humancompiler-scheduler integration."""
     try:
         # Test scheduler backend with a simple scenario.
@@ -2001,7 +2001,7 @@ async def test_scheduler():
 
 
 @router.post("/daily/save", response_model=ScheduleResponse)
-async def save_daily_schedule(
+def save_daily_schedule(
     schedule_data: DailyScheduleResponse,
     user_id: str = Depends(get_current_user_id),
     session: Session = Depends(db.get_session),
@@ -2088,7 +2088,7 @@ async def save_daily_schedule(
 
 
 @router.get("/daily/list", response_model=list[ScheduleResponse])
-async def list_daily_schedules(
+def list_daily_schedules(
     request: Request,
     user_id: str = Depends(get_current_user_id),
     session: Session = Depends(db.get_session),
@@ -2174,7 +2174,7 @@ async def list_daily_schedules(
         )
 
 
-async def _get_tasks_by_source(
+def _get_tasks_by_source(
     session: Session, user_id: str, task_source: TaskSource
 ) -> list[Task]:
     """
@@ -2211,7 +2211,7 @@ async def _get_tasks_by_source(
 
 
 @router.get("/daily/{date}", response_model=ScheduleResponse)
-async def get_daily_schedule(
+def get_daily_schedule(
     date: str,
     user_id: str = Depends(get_current_user_id),
     session: Session = Depends(db.get_session),

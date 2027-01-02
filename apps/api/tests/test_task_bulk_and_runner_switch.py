@@ -36,10 +36,7 @@ def _auth(user_id):
     return AuthUser(user_id=user_id, email="test@example.com")
 
 
-@pytest.mark.asyncio
-async def test_bulk_preview_and_apply_updates_task_and_plan_membership(
-    session, test_user_id
-):
+def test_bulk_preview_and_apply_updates_task_and_plan_membership(session, test_user_id):
     data = create_test_data(session, test_user_id)
     task = TaskService().create_task(
         session,
@@ -71,7 +68,7 @@ async def test_bulk_preview_and_apply_updates_task_and_plan_membership(
         "plan:daily:2030-01-02",
     }
 
-    applied = await apply_bulk_task_changes(
+    applied = apply_bulk_task_changes(
         BulkTaskApplyRequest(
             mutations=request.mutations,
             expected_task_versions=preview.expected_task_versions,
@@ -93,8 +90,7 @@ def test_plan_membership_rejects_removed_weekly_scope():
         PlanMembershipMutation(scope="weekly", action="add", target_date="2029-12-31")
 
 
-@pytest.mark.asyncio
-async def test_bulk_apply_rejects_stale_task_version(session, test_user_id):
+def test_bulk_apply_rejects_stale_task_version(session, test_user_id):
     data = create_test_data(session, test_user_id)
     task = TaskService().create_task(
         session,
@@ -114,7 +110,7 @@ async def test_bulk_apply_rejects_stale_task_version(session, test_user_id):
     session.commit()
 
     with pytest.raises(HTTPException) as error:
-        await apply_bulk_task_changes(
+        apply_bulk_task_changes(
             BulkTaskApplyRequest(
                 mutations=request.mutations,
                 expected_task_versions=preview.expected_task_versions,
@@ -289,10 +285,7 @@ def test_ai_sanitizer_discards_out_of_scope_ids_and_invalid_fields():
     assert len(warnings) >= 4
 
 
-@pytest.mark.asyncio
-async def test_natural_language_preview_without_api_key_does_not_write(
-    session, test_user_id
-):
+def test_natural_language_preview_without_api_key_does_not_write(session, test_user_id):
     data = create_test_data(session, test_user_id)
     task = TaskService().create_task(
         session,
@@ -305,7 +298,7 @@ async def test_natural_language_preview_without_api_key_does_not_write(
     )
     original_updated_at = task.updated_at
     with pytest.raises(HTTPException) as error:
-        await preview_natural_language_bulk_changes(
+        preview_natural_language_bulk_changes(
             NaturalLanguageBulkRequest(
                 instruction="優先度を上げる", task_ids=[task.id]
             ),
@@ -366,10 +359,7 @@ def test_runner_rejects_completed_target_without_ending_current_session(
     assert active.ended_at is None
 
 
-@pytest.mark.asyncio
-async def test_daily_remove_deletes_assignment_and_recalculates_total(
-    session, test_user_id
-):
+def test_daily_remove_deletes_assignment_and_recalculates_total(session, test_user_id):
     data = create_test_data(session, test_user_id)
     task = TaskService().create_task(
         session,
@@ -409,7 +399,7 @@ async def test_daily_remove_deletes_assignment_and_recalculates_total(
         ]
     )
     preview = _preview_bulk(session, test_user_id, request)
-    await apply_bulk_task_changes(
+    apply_bulk_task_changes(
         BulkTaskApplyRequest(
             mutations=request.mutations,
             expected_task_versions=preview.expected_task_versions,

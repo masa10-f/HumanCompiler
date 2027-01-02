@@ -13,10 +13,14 @@ Manages scheduled notification jobs:
 Note: For MVP, we use a polling approach rather than scheduling individual
 jobs per session. This is simpler and works well for single-instance deployments.
 For multi-instance deployments, consider using a persistent job store (e.g., Redis).
+
+The jobs run on the API's event loop, so their blocking work (database, email,
+AI) goes through asyncio.to_thread: a slow job must not stop request handling.
 """
 
 import asyncio
 import logging
+from dataclasses import dataclass
 from datetime import datetime, timedelta, UTC
 from uuid import UUID, uuid4
 
@@ -37,6 +41,7 @@ from humancompiler_api.database import db
 from humancompiler_api.notification_service import (
     NotificationService,
     UNRESPONSIVE_THRESHOLD_MINUTES,
+    connection_manager,
 )
 from humancompiler_api.models import (
     NotificationLevel,
@@ -50,6 +55,7 @@ from humancompiler_api.models import (
     TaskStatus,
     Goal,
     Project,
+    WorkSession,
 )
 from humancompiler_api.email_service import get_email_service
 from humancompiler_api.config import settings
@@ -79,66 +85,90 @@ def get_scheduler() -> AsyncIOScheduler:
     return _scheduler
 
 
+@dataclass(frozen=True)
+class _DueNotification:
+    """One notification to send, as plain values that outlive the DB session."""
+
+    user_id: UUID
+    session_id: UUID
+    level: NotificationLevel
+    message: dict
+
+
+def _load_due_notifications() -> list[_DueNotification]:
+    with Session(db.get_engine()) as session:
+        service = NotificationService(session)
+        return [
+            _DueNotification(
+                user_id=work_session.user_id,
+                session_id=work_session.id,
+                level=level,
+                message=service.create_notification_message(
+                    str(work_session.id),
+                    level,
+                    work_session.task.title if work_session.task else None,
+                ).model_dump(mode="json"),
+            )
+            for work_session, level in service.get_sessions_needing_notification()
+        ]
+
+
+def _record_notification(due: _DueNotification, websocket_sent: int) -> None:
+    with Session(db.get_engine()) as session:
+        service = NotificationService(session)
+        push_sent = service.record_notification(
+            due.user_id, due.session_id, due.level, due.message, websocket_sent
+        )
+        logger.info(
+            f"Notification sent for session {due.session_id}: "
+            f"WebSocket={websocket_sent}, Push={push_sent}"
+        )
+
+        # Mark as unresponsive if overdue past threshold
+        if due.level != NotificationLevel.OVERDUE:
+            return
+        work_session = session.get(WorkSession, due.session_id)
+        if work_session is None or work_session.marked_unresponsive_at:
+            return
+        overdue_threshold = work_session.planned_checkout_at + timedelta(
+            minutes=UNRESPONSIVE_THRESHOLD_MINUTES
+        )
+        if datetime.now(UTC) >= overdue_threshold:
+            service.mark_session_unresponsive(due.session_id)
+
+
 async def check_and_send_notifications():
     """
     Check all active sessions and send notifications as needed.
     This runs every 30 seconds to catch sessions needing notifications.
+
+    Only the WebSocket sends run on the event loop; the database work runs in
+    worker threads, and no connection is held while sending.
     """
     logger.debug("Running notification check...")
 
     try:
-        with Session(db.get_engine()) as session:
-            notification_service = NotificationService(session)
-
-            # Get sessions needing notifications
-            sessions_to_notify = (
-                notification_service.get_sessions_needing_notification()
-            )
-
-            if not sessions_to_notify:
-                logger.debug("No sessions need notifications")
-                return
-
-            logger.info(
-                f"Found {len(sessions_to_notify)} sessions needing notifications"
-            )
-
-            for work_session, level in sessions_to_notify:
-                try:
-                    task_title = work_session.task.title if work_session.task else None
-
-                    await notification_service.send_notification(
-                        user_id=work_session.user_id,
-                        session_id=str(work_session.id),
-                        level=level,
-                        task_title=task_title,
-                    )
-
-                    # Mark as unresponsive if overdue past threshold
-                    if level == NotificationLevel.OVERDUE:
-                        now = datetime.now(UTC)
-                        overdue_threshold = (
-                            work_session.planned_checkout_at
-                            + timedelta(minutes=UNRESPONSIVE_THRESHOLD_MINUTES)
-                        )
-                        if (
-                            now >= overdue_threshold
-                            and not work_session.marked_unresponsive_at
-                        ):
-                            notification_service.mark_session_unresponsive(
-                                work_session.id
-                            )
-                            logger.info(
-                                f"Session {work_session.id} marked as unresponsive"
-                            )
-
-                except Exception as e:
-                    logger.error(
-                        f"Error sending notification for session {work_session.id}: {e}"
-                    )
-
+        due_notifications = await asyncio.to_thread(_load_due_notifications)
     except Exception as e:
         logger.error(f"Error in notification check: {e}")
+        return
+
+    if not due_notifications:
+        logger.debug("No sessions need notifications")
+        return
+
+    logger.info(f"Found {len(due_notifications)} sessions needing notifications")
+
+    for due in due_notifications:
+        try:
+            websocket_sent = await connection_manager.send_to_user(
+                str(due.user_id), due.message
+            )
+            await asyncio.to_thread(_record_notification, due, websocket_sent)
+        except Exception as e:
+            logger.error(
+                f"Error sending notification for session {due.session_id}: {e}"
+            )
 
 
 async def check_and_send_deadline_emails():
@@ -160,43 +190,51 @@ async def check_and_send_deadline_emails():
         return
 
     try:
-        with Session(db.get_engine()) as session:
-            now = datetime.now(UTC)
-
-            # Get all users with email notifications enabled
-            users_stmt = (
-                select(User, UserSettings)
-                .join(UserSettings, User.id == UserSettings.user_id)
-                .where(UserSettings.email_notifications_enabled == True)  # noqa: E712
-            )
-            users_with_settings = session.exec(users_stmt).all()
-
-            if not users_with_settings:
-                logger.debug("No users have email notifications enabled")
-                return
-
-            # Plain values: commits and rollbacks below expire the ORM objects,
-            # and reloading one outside the per-user try could end the run.
-            targets = [
-                (user.id, user.email, user_settings.email_deadline_reminder_hours)
-                for user, user_settings in users_with_settings
-            ]
-
-            for user_id, to_email, reminder_hours in targets:
-                try:
-                    await _process_user_deadline_notifications(
-                        session, user_id, to_email, reminder_hours, now, email_service
-                    )
-                except Exception as e:
-                    # Discard this user's failed transaction so the shared
-                    # session stays usable for the next user.
-                    session.rollback()
-                    logger.error(
-                        f"Error processing deadline notifications for user {user_id}: {e}"
-                    )
-
+        await asyncio.to_thread(_send_deadline_emails, email_service)
     except Exception as e:
         logger.error(f"Error in deadline email check: {e}")
+
+
+def _send_deadline_emails(email_service) -> None:
+    with Session(db.get_engine()) as session:
+        now = datetime.now(UTC)
+
+        # Get all users with email notifications enabled
+        users_stmt = (
+            select(User, UserSettings)
+            .join(UserSettings, User.id == UserSettings.user_id)
+            .where(UserSettings.email_notifications_enabled == True)  # noqa: E712
+        )
+        users_with_settings = session.exec(users_stmt).all()
+
+        if not users_with_settings:
+            logger.debug("No users have email notifications enabled")
+            return
+
+        # Plain values: commits and rollbacks below expire the ORM objects,
+        # and reloading one outside the per-user try could end the run.
+        targets = [
+            (user.id, user.email, user_settings.email_deadline_reminder_hours)
+            for user, user_settings in users_with_settings
+        ]
+
+        for user_id, to_email, reminder_hours in targets:
+            try:
+                _process_user_deadline_notifications(
+                    session, user_id, to_email, reminder_hours, now, email_service
+                )
+            except Exception as e:
+                # Discard this user's failed transaction so the shared
+                # session stays usable for the next user.
+                session.rollback()
+                logger.error(
+                    f"Error processing deadline notifications for user {user_id}: {e}"
+                )
+
+
+def _send_daily_digests() -> int:
+    with Session(db.get_engine()) as session:
+        return run_daily_digest(session, datetime.now(UTC), get_email_service())
 
 
 async def send_daily_digest_emails():
@@ -204,14 +242,18 @@ async def send_daily_digest_emails():
     logger.debug("Running daily digest email check...")
 
     try:
-        with Session(db.get_engine()) as session:
-            sent_count = run_daily_digest(
-                session, datetime.now(UTC), get_email_service()
-            )
-            if sent_count > 0:
-                logger.info("Sent %s daily digest emails", sent_count)
+        sent_count = await asyncio.to_thread(_send_daily_digests)
+        if sent_count > 0:
+            logger.info("Sent %s daily digest emails", sent_count)
     except Exception:
         logger.exception("Error in daily digest email check")
+
+
+def _generate_due_triage_runs() -> int:
+    from humancompiler_api.triage import triage_service
+
+    with Session(db.get_engine()) as session:
+        return triage_service.generate_due_scheduled_runs(session)
 
 
 async def generate_due_triage_suggestions():
@@ -224,14 +266,19 @@ async def generate_due_triage_suggestions():
     logger.debug("Running capacity triage suggestion check...")
 
     try:
-        from humancompiler_api.triage import triage_service
-
-        with Session(db.get_engine()) as session:
-            generated_count = triage_service.generate_due_scheduled_runs(session)
-            if generated_count:
-                logger.info("Generated %s scheduled triage runs", generated_count)
+        generated_count = await asyncio.to_thread(_generate_due_triage_runs)
+        if generated_count:
+            logger.info("Generated %s scheduled triage runs", generated_count)
     except Exception as e:
         logger.error(f"Error in capacity triage suggestion check: {e}")
+
+
+def _purge_expired_agent_records() -> tuple[int, int]:
+    with agent_audit.session_factory() as session:
+        return (
+            agent_audit.purge_expired_audit_logs(session),
+            agent_changes.purge_expired_changes(session),
+        )
 
 
 async def purge_expired_agent_audit_logs():
@@ -239,12 +286,12 @@ async def purge_expired_agent_audit_logs():
     logger.debug("Running agent audit log retention...")
 
     try:
-        with agent_audit.session_factory() as session:
-            deleted_count = agent_audit.purge_expired_audit_logs(session)
-            if deleted_count:
-                logger.info("Purged %s expired agent audit logs", deleted_count)
-            changes_deleted = agent_changes.purge_expired_changes(session)
-            logger.info("Purged %s expired agent changes", changes_deleted)
+        logs_deleted, changes_deleted = await asyncio.to_thread(
+            _purge_expired_agent_records
+        )
+        if logs_deleted:
+            logger.info("Purged %s expired agent audit logs", logs_deleted)
+        logger.info("Purged %s expired agent changes", changes_deleted)
     except Exception:
         logger.exception("Error in agent audit log retention")
 
@@ -285,7 +332,7 @@ async def sweep_note_attachments():
         logger.exception("Error in note attachment cleanup")
 
 
-async def _process_user_deadline_notifications(
+def _process_user_deadline_notifications(
     session: Session,
     user_id: UUID,
     to_email: str,
@@ -324,12 +371,12 @@ async def _process_user_deadline_notifications(
 
     # Send deadline reminder emails
     for task in tasks:
-        await _send_task_deadline_email(
+        _send_task_deadline_email(
             session, user_id, to_email, task, now, email_service, is_quick_task=False
         )
 
     for quick_task in quick_tasks:
-        await _send_task_deadline_email(
+        _send_task_deadline_email(
             session,
             user_id,
             to_email,
@@ -417,7 +464,7 @@ def _record_outcome(
     session.commit()
 
 
-async def _send_task_deadline_email(
+def _send_task_deadline_email(
     session: Session,
     user_id: UUID,
     to_email: str,

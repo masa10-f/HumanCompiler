@@ -118,7 +118,7 @@ export const GoalCard = memo(function GoalCard({
 
           <div>
             <div className="text-xs text-muted-foreground mb-2 font-medium">依存関係:</div>
-            <GoalDependencies goalId={goal.id} allGoals={allGoals} />
+            <GoalDependencies dependencies={goal.dependencies} allGoals={allGoals} />
           </div>
 
           <div className="flex gap-2 pt-2" onClick={(e) => e.stopPropagation()}>

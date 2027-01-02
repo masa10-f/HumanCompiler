@@ -42,6 +42,10 @@ on:
       - 'apps/api/tests/test_agent_runs_postgres.py'
       - 'apps/api/migrations/050*'
       - 'apps/api/tests/test_commitment_migration_postgres.py'
+      - 'apps/api/src/humancompiler_api/services.py'
+      - 'apps/api/src/humancompiler_api/agent_write_service.py'
+      - 'apps/api/src/humancompiler_api/routers/tasks.py'
+      - 'apps/api/tests/test_concurrent_writes_postgres.py'
       - 'apps/api/tests/postgres_migration_helpers.py'
       - 'apps/api/src/humancompiler_api/migration_manager.py'
       - '.github/workflows/notebook-search.yml'
@@ -166,3 +170,8 @@ jobs:
         env:
           NOTEBOOK_TEST_POSTGRES_URL: postgresql://notebook_test:notebook_test@localhost:5432/notebook_test
         run: uv run pytest -q tests/test_commitment_migration_postgres.py
+      - name: Check writes sent at the same moment
+        working-directory: apps/api
+        env:
+          NOTEBOOK_TEST_POSTGRES_URL: postgresql://notebook_test:notebook_test@localhost:5432/notebook_test
+        run: uv run pytest -q tests/test_concurrent_writes_postgres.py

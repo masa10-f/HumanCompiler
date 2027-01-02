@@ -4,11 +4,12 @@ Simple Backup API Router
 """
 
 import logging
-from fastapi import APIRouter, HTTPException, Request
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
 
-from humancompiler_api.auth import get_current_user
-from humancompiler_api.models import User
+from humancompiler_api.auth import AuthUser, get_current_user
 from humancompiler_api.rate_limiter import limiter
 from humancompiler_api.simple_backup import get_backup_scheduler
 
@@ -19,7 +20,10 @@ router = APIRouter()
 
 @router.get("/api/backup/status")
 @limiter.limit("10 per minute")
-async def get_backup_status(request: Request, current_user: User = get_current_user):
+def get_backup_status(
+    request: Request,
+    _current_user: Annotated[AuthUser, Depends(get_current_user)],
+):
     """
     バックアップシステムの状態を取得（認証ユーザーのみアクセス可能）
     機密情報（バックアップ数、サイズ、設定）を含むため認証が必要
@@ -45,7 +49,7 @@ async def get_backup_status(request: Request, current_user: User = get_current_u
 
 @router.get("/api/backup/health")
 @limiter.limit("30 per minute")
-async def backup_health_check(request: Request):
+def backup_health_check(request: Request):
     """
     バックアップシステムのシンプルなヘルスチェック
     監視システム用途
@@ -87,7 +91,10 @@ async def backup_health_check(request: Request):
 
 @router.get("/api/backup/info")
 @limiter.limit("5 per minute")
-async def get_backup_info(request: Request, current_user: User = get_current_user):
+def get_backup_info(
+    request: Request,
+    _current_user: Annotated[AuthUser, Depends(get_current_user)],
+):
     """
     バックアップシステムの設定情報（認証ユーザーのみアクセス可能）
     システム管理用途

@@ -17,6 +17,10 @@ primary_region = "nrt"  # Tokyo region for lower latency
   # set). Its background jobs would mark production checkout notifications as
   # sent while no production WebSocket is connected to it, so turn them off.
   NOTIFICATION_SCHEDULER_ENABLED = "false"
+  # Same reason: its connections come out of the 15 that Supavisor allows for
+  # production (which uses up to 10, see database.py).
+  DB_POOL_SIZE = "2"
+  DB_MAX_OVERFLOW = "1"
   # Optional: Enable read-only mode for shared database safety
   # READ_ONLY_MODE = "true"  # Uncomment to prevent write operations
 

@@ -43,7 +43,7 @@ def get_session() -> Generator[Session, None, None]:
     },
     include_in_schema=False,  # Don't duplicate in OpenAPI schema
 )
-async def create_goal(
+def create_goal(
     goal_data: GoalCreate,
     session: Annotated[Session, Depends(get_session)],
     current_user: Annotated[AuthUser, Depends(get_current_user)],
@@ -60,7 +60,7 @@ async def create_goal(
         404: {"model": ErrorResponse, "description": "Project not found"},
     },
 )
-async def get_goals_by_project(
+def get_goals_by_project(
     project_id: str,
     session: Annotated[Session, Depends(get_session)],
     current_user: Annotated[AuthUser, Depends(get_current_user)],
@@ -91,7 +91,7 @@ async def get_goals_by_project(
     },
     include_in_schema=False,  # Don't duplicate in OpenAPI schema
 )
-async def get_goal(
+def get_goal(
     goal_id: str,
     session: Annotated[Session, Depends(get_session)],
     current_user: Annotated[AuthUser, Depends(get_current_user)],
@@ -127,7 +127,7 @@ async def get_goal(
     },
     include_in_schema=False,  # Don't duplicate in OpenAPI schema
 )
-async def update_goal(
+def update_goal(
     goal_id: str,
     goal_data: GoalUpdate,
     session: Annotated[Session, Depends(get_session)],
@@ -187,7 +187,7 @@ async def update_goal(
     },
     include_in_schema=False,  # Don't duplicate in OpenAPI schema
 )
-async def delete_goal(
+def delete_goal(
     goal_id: str,
     session: Annotated[Session, Depends(get_session)],
     current_user: Annotated[AuthUser, Depends(get_current_user)],

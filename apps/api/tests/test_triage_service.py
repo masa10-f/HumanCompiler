@@ -417,3 +417,29 @@ def test_scheduled_generation_creates_run_without_applying(
     assert generated == 1
     assert len(runs) == 1
     assert task.status == TaskStatus.PENDING
+
+
+def test_settings_created_by_a_parallel_request_are_reused(
+    session: Session, triage_user, monkeypatch
+):
+    user_id = triage_user["user"].id
+    real_exec = session.exec
+    created = []
+
+    class NoRow:
+        def first(self):
+            return None
+
+    def exec_before_the_other_commits(statement):
+        """The first lookup finds nothing; then the other request commits."""
+        if created:
+            return real_exec(statement)
+        with Session(session.get_bind()) as other:
+            created.append(triage_service.get_or_create_settings(other, user_id).id)
+        return NoRow()
+
+    monkeypatch.setattr(session, "exec", exec_before_the_other_commits)
+
+    settings = triage_service.get_or_create_settings(session, user_id)
+
+    assert [settings.id] == created

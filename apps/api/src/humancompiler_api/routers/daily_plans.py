@@ -613,7 +613,7 @@ def _response(
 
 
 @router.get("", response_model=DailyPlanHistoryResponse)
-async def list_daily_plans(
+def list_daily_plans(
     query: Annotated[str, Query(max_length=200)] = "",
     date_from: date_type | None = None,
     date_to: date_type | None = None,
@@ -667,7 +667,7 @@ async def list_daily_plans(
 
 
 @router.get("/{date}", response_model=DailyPlanResponse)
-async def get_daily_plan(
+def get_daily_plan(
     date: str,
     user_id: str = Depends(get_current_user_id),
     session: Session = Depends(db.get_session),
@@ -680,7 +680,7 @@ async def get_daily_plan(
 
 
 @router.put("/{date}", response_model=DailyPlanResponse)
-async def update_daily_plan(
+def update_daily_plan(
     date: str,
     request: DailyPlanUpdateRequest,
     user_id: str = Depends(get_current_user_id),
@@ -1635,7 +1635,7 @@ def generate_daily_plan(
 
 
 @router.post("/{date}/task-action", response_model=TaskActionResponse)
-async def apply_task_action(
+def apply_task_action(
     date: str,
     request: TaskActionRequest,
     user_id: str = Depends(get_current_user_id),

@@ -26,7 +26,7 @@ router = APIRouter()
 
 @router.get("/api/export/user-data")
 @limiter.limit("5 per minute")
-async def export_user_data(
+def export_user_data(
     request: Request,
     current_user: AuthUser = Depends(get_current_user),
     db_session: Session = Depends(db.get_session),
@@ -86,7 +86,7 @@ async def export_user_data(
 
 @router.post("/api/import/user-data")
 @limiter.limit("3 per minute")
-async def import_user_data(
+def import_user_data(
     request: Request,
     file: UploadFile = File(...),
     current_user: AuthUser = Depends(get_current_user),
@@ -109,7 +109,7 @@ async def import_user_data(
         MAX_FILE_SIZE = 10 * 1024 * 1024  # 10MB
 
         # Read file content
-        file_content = await file.read()
+        file_content = file.file.read()
 
         if len(file_content) > MAX_FILE_SIZE:
             raise HTTPException(
@@ -220,7 +220,7 @@ async def import_user_data(
 
 @router.get("/api/export/info")
 @limiter.limit("10 per minute")
-async def get_export_info(
+def get_export_info(
     request: Request,
     current_user: AuthUser = Depends(get_current_user),
     db_session: Session = Depends(db.get_session),

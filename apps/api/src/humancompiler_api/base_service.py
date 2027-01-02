@@ -3,10 +3,12 @@ Base service class with common CRUD operations
 """
 
 from abc import ABC, abstractmethod
+from collections.abc import Sequence
 from datetime import datetime, UTC
 from typing import Generic, TypeVar
 from uuid import UUID, uuid4
 
+from sqlalchemy.sql.base import ExecutableOption
 from sqlmodel import Session, SQLModel, select
 
 from humancompiler_api.common.error_handlers import (
@@ -85,9 +87,12 @@ class BaseService(ABC, Generic[T, CreateT, UpdateT]):
         limit: int = 100,
         sort_by: str | None = None,
         sort_order: str | None = None,
+        options: Sequence[ExecutableOption] = (),
         **filters,
     ) -> list[T]:
-        """Get all entities for specific user with optional filters and sorting"""
+        """Get all entities for specific user with optional filters and sorting.
+
+        ``options`` are loader options, for relationships the caller reads."""
         user_id_validated = validate_uuid(user_id, "user_id")
         statement = select(self.model).where(self._get_user_filter(user_id_validated))
 
@@ -105,7 +110,7 @@ class BaseService(ABC, Generic[T, CreateT, UpdateT]):
         if hasattr(self.model, "id"):
             statement = statement.order_by(self.model.id.asc())
 
-        statement = statement.offset(skip).limit(limit)
+        statement = statement.offset(skip).limit(limit).options(*options)
         return list(session.exec(statement).all())
 
     def _apply_sorting(self, statement, sort_by: str | None, sort_order: str | None):

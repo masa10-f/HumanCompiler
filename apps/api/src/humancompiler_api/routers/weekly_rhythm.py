@@ -376,7 +376,7 @@ def _validate_days(blocks: list[WeeklyRhythmBlockInput]) -> None:
 
 
 @router.get("", response_model=WeeklyRhythmResponse)
-async def get_weekly_rhythm(
+def get_weekly_rhythm(
     user_id: UUID = Depends(get_current_user_id),
     session: Session = Depends(get_session),
 ) -> WeeklyRhythmResponse:
@@ -385,7 +385,7 @@ async def get_weekly_rhythm(
 
 
 @router.put("", response_model=WeeklyRhythmResponse)
-async def replace_weekly_rhythm(
+def replace_weekly_rhythm(
     request: WeeklyRhythmUpdate,
     user_id: UUID = Depends(get_current_user_id),
     session: Session = Depends(get_session),
@@ -435,7 +435,7 @@ async def replace_weekly_rhythm(
 
 
 @router.post("/apply-to-triage", response_model=TriageCapacitySettingsResponse)
-async def apply_weekly_rhythm_to_triage(
+def apply_weekly_rhythm_to_triage(
     user_id: UUID = Depends(get_current_user_id),
     session: Session = Depends(get_session),
 ) -> TriageCapacitySettingsResponse:

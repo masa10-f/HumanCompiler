@@ -7,6 +7,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 from fastapi.testclient import TestClient
 
+from humancompiler_api.auth import AuthUser, get_current_user
 from humancompiler_api.main import app
 
 
@@ -14,9 +15,45 @@ class TestSimpleBackupAPI:
     """Test simple backup API endpoints"""
 
     @pytest.fixture
-    def client(self):
-        """Create test client"""
+    def anonymous_client(self):
+        """Create test client that sends no credentials"""
         return TestClient(app)
+
+    @pytest.fixture
+    def client(self, anonymous_client, monkeypatch):
+        """Create test client of a signed-in user"""
+        monkeypatch.setitem(
+            app.dependency_overrides,
+            get_current_user,
+            lambda: AuthUser(user_id="user-id", email="user@example.com"),
+        )
+        return anonymous_client
+
+    @pytest.mark.parametrize("path", ["/api/backup/status", "/api/backup/info"])
+    def test_backup_details_require_authentication(self, anonymous_client, path):
+        """Backup names, sizes and settings are not public"""
+        with patch(
+            "humancompiler_api.routers.simple_backup_api.get_backup_scheduler"
+        ) as mock_get:
+            response = anonymous_client.get(path)
+
+        assert response.status_code == 401
+        mock_get.assert_not_called()
+
+    def test_backup_health_check_is_public(self, anonymous_client):
+        """Monitoring calls the health check without credentials"""
+        with patch(
+            "humancompiler_api.routers.simple_backup_api.get_backup_scheduler"
+        ) as mock_get:
+            mock_get.return_value.get_backup_status.return_value = {
+                "total_backups": 1,
+                "disk_usage": {"free_mb": 500},
+                "latest_backup": {"name": "user_export_1.json", "created_at": "now"},
+            }
+            response = anonymous_client.get("/api/backup/health")
+
+        assert response.status_code == 200
+        assert "user_export_1.json" not in response.text
 
     def test_backup_status_endpoint(self, client):
         """Test backup status endpoint"""

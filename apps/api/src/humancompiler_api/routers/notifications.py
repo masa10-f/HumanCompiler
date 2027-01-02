@@ -38,7 +38,7 @@ def get_session() -> Generator[Session, None, None]:
     summary="Register push subscription",
     description="Register a new Web Push subscription for the authenticated user. If a subscription with the same endpoint already exists, it will be updated.",
 )
-async def register_push_subscription(
+def register_push_subscription(
     subscription_data: PushSubscriptionCreate,
     session: Annotated[Session, Depends(get_session)],
     current_user: Annotated[AuthUser, Depends(get_current_user)],
@@ -69,7 +69,7 @@ async def register_push_subscription(
     summary="Unregister push subscription",
     description="Unregister (deactivate) a Web Push subscription by its endpoint.",
 )
-async def unregister_push_subscription(
+def unregister_push_subscription(
     endpoint: Annotated[
         str, Query(description="The push subscription endpoint to unregister")
     ],
@@ -99,7 +99,7 @@ async def unregister_push_subscription(
     summary="List push subscriptions",
     description="Get all active push subscriptions for the authenticated user.",
 )
-async def list_push_subscriptions(
+def list_push_subscriptions(
     session: Annotated[Session, Depends(get_session)],
     current_user: Annotated[AuthUser, Depends(get_current_user)],
 ) -> list[PushSubscriptionResponse]:

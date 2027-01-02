@@ -129,53 +129,32 @@ class NotificationService:
             action_url="/runner",
         )
 
-    async def send_notification(
+    def record_notification(
         self,
         user_id: UUID,
-        session_id: str,
+        session_id: UUID,
         level: NotificationLevel,
-        task_title: str | None = None,
-    ) -> dict:
+        message: dict,
+        websocket_sent: int,
+    ) -> int:
         """
-        Send notification via WebSocket and optionally Web Push.
-        Returns status of notification delivery.
+        Finish a notification after its WebSocket sends: send Web Push when no
+        WebSocket got it or the level is strong/overdue, then set the level's
+        sent flag. Returns the number of pushes.
+
+        Blocking database work: call it from a worker thread.
         """
-        result = {
-            "websocket_sent": 0,
-            "push_sent": 0,
-            "level": level.value,
-        }
-
-        # Create notification message
-        message = self.create_notification_message(session_id, level, task_title)
-        message_dict = message.model_dump()
-        message_dict["level"] = message_dict["level"].value  # Convert enum to string
-
-        # 1. Send via WebSocket (if connected)
-        result["websocket_sent"] = await connection_manager.send_to_user(
-            str(user_id), message_dict
-        )
-
-        # 2. If no WebSocket connections or strong/overdue notification, also send Web Push
-        if result["websocket_sent"] == 0 or level in [
+        push_sent = 0
+        if websocket_sent == 0 or level in [
             NotificationLevel.STRONG,
             NotificationLevel.OVERDUE,
         ]:
-            result["push_sent"] = await self._send_push_notifications(
-                user_id, message_dict
-            )
+            push_sent = self._send_push_notifications(user_id, message)
 
-        # 3. Update notification flags in the session
-        await self._update_notification_flags(session_id, level)
+        self._update_notification_flags(session_id, level)
+        return push_sent
 
-        logger.info(
-            f"Notification sent for session {session_id}: "
-            f"WebSocket={result['websocket_sent']}, Push={result['push_sent']}"
-        )
-
-        return result
-
-    async def _send_push_notifications(self, user_id: UUID, message: dict) -> int:
+    def _send_push_notifications(self, user_id: UUID, message: dict) -> int:
         """Send Web Push notifications to all active subscriptions for a user"""
         # Get active push subscriptions
         subscriptions = self.session.exec(
@@ -243,11 +222,11 @@ class NotificationService:
         self.session.commit()
         return successful_sends
 
-    async def _update_notification_flags(
-        self, session_id: str, level: NotificationLevel
+    def _update_notification_flags(
+        self, session_id: UUID, level: NotificationLevel
     ) -> None:
         """Update notification sent flags on the work session"""
-        work_session = self.session.get(WorkSession, UUID(session_id))
+        work_session = self.session.get(WorkSession, session_id)
         if not work_session:
             return
 

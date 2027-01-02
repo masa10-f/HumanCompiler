@@ -17,6 +17,7 @@ from uuid import UUID
 
 from fastapi import HTTPException, status
 from openai import OpenAI
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, col, func, select
 
 from humancompiler_api.openai_models import DEFAULT_OPENAI_MODEL
@@ -118,7 +119,16 @@ class TriageService:
 
         settings = TriageCapacitySettings(user_id=user_uuid)
         session.add(settings)
-        session.commit()
+        try:
+            session.commit()
+        except IntegrityError:
+            # A parallel request created the row first (user_id is unique).
+            session.rollback()
+            return session.exec(
+                select(TriageCapacitySettings).where(
+                    TriageCapacitySettings.user_id == user_uuid
+                )
+            ).one()
         session.refresh(settings)
         return settings
 
