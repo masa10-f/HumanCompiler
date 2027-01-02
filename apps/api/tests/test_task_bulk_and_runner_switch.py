@@ -315,10 +315,7 @@ def test_natural_language_preview_without_api_key_does_not_write(session, test_u
     assert task.updated_at == original_updated_at
 
 
-@pytest.mark.asyncio
-async def test_natural_language_prompt_maps_priority_names_to_numbers(
-    session, test_user_id
-):
+def test_natural_language_prompt_maps_priority_names_to_numbers(session, test_user_id):
     data = create_test_data(session, test_user_id)
     task = TaskService().create_task(
         session,
@@ -351,7 +348,7 @@ async def test_natural_language_prompt_maps_priority_names_to_numbers(
         patch("humancompiler_api.routers.tasks.get_crypto_service") as crypto,
     ):
         crypto.return_value.decrypt.return_value = "key"
-        preview = await preview_natural_language_bulk_changes(
+        preview = preview_natural_language_bulk_changes(
             NaturalLanguageBulkRequest(
                 instruction="優先度を「高」にする", task_ids=[task.id]
             ),

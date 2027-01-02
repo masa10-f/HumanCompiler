@@ -235,8 +235,7 @@ def test_workspace_summary_uses_lightweight_aggregate_query(
     assert summary.ready == 1
 
 
-@pytest.mark.asyncio
-async def test_recommendation_reason_names_priority_in_japanese(session, test_user_id):
+def test_recommendation_reason_names_priority_in_japanese(session, test_user_id):
     data = create_test_data(session, test_user_id)
     TaskService().create_task(
         session,
@@ -249,7 +248,7 @@ async def test_recommendation_reason_names_priority_in_japanese(session, test_us
         test_user_id,
     )
 
-    recommendations = await get_task_recommendations(
+    recommendations = get_task_recommendations(
         session, AuthUser(user_id=test_user_id, email="test@example.com")
     )
 
