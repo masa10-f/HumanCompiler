@@ -8,12 +8,21 @@ from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import event
 from sqlmodel import Session, select
 
 from humancompiler_api.auth import AuthUser, get_current_user
 from humancompiler_api.database import get_db
 from humancompiler_api.main import app
-from humancompiler_api.models import Goal, GoalDependency, Project, Task, User
+from humancompiler_api.models import (
+    Goal,
+    GoalDependency,
+    GoalResponse,
+    Project,
+    Task,
+    User,
+)
+from humancompiler_api.services import goal_service
 
 client = TestClient(app)
 
@@ -122,6 +131,44 @@ def test_frontend_trailing_slash_paths_are_served_without_redirect(session: Sess
 
     assert list_response.status_code == 200
     assert delete_response.status_code == 204
+
+
+def test_goal_list_includes_dependencies_without_a_query_per_goal(session: Session):
+    """The web shows them on every goal card, from this one response."""
+
+    def list_goals(count: int) -> tuple[list[GoalResponse], int]:
+        goals = seed_goals(session, OWNER_ID, count=count)
+        for goal, depends_on in zip(goals[1:], goals[:-1], strict=True):
+            seed_dependency(session, goal, depends_on)
+        project_id = goals[0].project_id
+        statements = []
+
+        def record(_conn, _cursor, statement, *_):
+            statements.append(statement)
+
+        bind = session.get_bind()
+        event.listen(bind, "before_cursor_execute", record)
+        try:
+            with Session(bind) as request_session:
+                listed = goal_service.get_goals_by_project(
+                    request_session, project_id, OWNER_ID
+                )
+                responses = [GoalResponse.model_validate(goal) for goal in listed]
+        finally:
+            event.remove(bind, "before_cursor_execute", record)
+        return responses, len(statements)
+
+    few, few_queries = list_goals(3)
+    many, many_queries = list_goals(12)
+
+    titles = {goal.id: goal.title for goal in many}
+    dependencies = [item for goal in many for item in goal.dependencies]
+    assert len(dependencies) == 11
+    for item in dependencies:
+        assert item.depends_on_goal is not None
+        assert item.depends_on_goal.title == titles[item.depends_on_goal_id]
+    assert sum(len(goal.dependencies) for goal in few) == 2
+    assert many_queries == few_queries
 
 
 def test_cannot_read_other_users_goal_dependencies(session: Session):

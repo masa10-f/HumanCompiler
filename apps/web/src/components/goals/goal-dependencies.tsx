@@ -1,22 +1,19 @@
 'use client'
 
-import { useQuery } from '@tanstack/react-query'
-import { goalsApi } from '@/lib/api'
 import { Badge } from '@/components/ui/badge'
 import { GitBranch } from 'lucide-react'
-import type { Goal } from '@/types/goal'
+import type { Goal, GoalDependency } from '@/types/goal'
 
 interface GoalDependenciesProps {
-  goalId: string
+  /**
+   * From the goal list response. Rendered once per card, so this must not fetch:
+   * one request per goal once exhausted the API's database connections.
+   */
+  dependencies?: GoalDependency[]
   allGoals: Goal[]
 }
 
-export function GoalDependencies({ goalId, allGoals }: GoalDependenciesProps) {
-  const { data: dependencies = [] } = useQuery({
-    queryKey: ['goalDependencies', goalId],
-    queryFn: () => goalsApi.getDependencies(goalId),
-  })
-
+export function GoalDependencies({ dependencies = [], allGoals }: GoalDependenciesProps) {
   if (dependencies.length === 0) {
     return <span className="text-sm text-muted-foreground">なし</span>
   }

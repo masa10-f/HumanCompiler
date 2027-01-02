@@ -463,6 +463,13 @@ class GoalService(BaseService[Goal, GoalCreate, GoalUpdate]):
             limit,
             sort_by=sort_by.value,
             sort_order=sort_order.value,
+            # GoalResponse includes them: load them with two queries, not one
+            # per goal.
+            options=[
+                selectinload(Goal.dependencies).selectinload(
+                    GoalDependency.depends_on_goal
+                )
+            ],
             project_id=project_id,
         )
 
