@@ -17,15 +17,25 @@ configure_database_extensions()
 logger = logging.getLogger(__name__)
 
 # Database pool configuration constants
-POOL_SIZE_DEFAULT = 10
+#
+# pool_size + max_overflow is the most connections one process opens. Keep the
+# sum over every deployment that shares the database below Supavisor's pool size
+# (15 in production): beyond it, a request waits inside Supavisor for up to 60s
+# (ECHECKOUTTIMEOUT) instead of failing here after pool_timeout. Production uses
+# these defaults (10); the preview app has its own, smaller values in
+# fly.preview.toml.
+POOL_SIZE_DEFAULT = 5
 POOL_SIZE_MIN = 1
 POOL_SIZE_MAX = 50
 
-MAX_OVERFLOW_DEFAULT = 20
+MAX_OVERFLOW_DEFAULT = 5
 MAX_OVERFLOW_MIN = 0
 MAX_OVERFLOW_MAX = 100
 
-POOL_TIMEOUT_DEFAULT = 30
+# Keep below DB_HEALTH_CHECK_TIMEOUT_SECONDS. A health check that outlasts that
+# timeout disposes the engine, and the new pool does not count the connections
+# still checked out of the old one, so an exhausted pool would grow past its limit.
+POOL_TIMEOUT_DEFAULT = 5
 # Recycle connections before Supavisor's ~60s client_idle_timeout kills them.
 # Connections older than this are discarded on checkout and replaced with
 # fresh ones, preventing InterfaceError("connection already closed") errors.

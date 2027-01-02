@@ -161,7 +161,9 @@ class PerformanceMonitor:
 
     def get_query_statistics(self) -> dict[str, Any]:
         """Get aggregated query statistics"""
-        if not self.query_stats:
+        # Copy first: other threads append while this iterates.
+        query_stats = list(self.query_stats)
+        if not query_stats:
             return {
                 "total_queries": 0,
                 "avg_duration_ms": 0,
@@ -169,20 +171,18 @@ class PerformanceMonitor:
                 "slow_queries_count": 0,
             }
 
-        durations = [q["duration_ms"] for q in self.query_stats]
+        durations = [q["duration_ms"] for q in query_stats]
         slow_queries = [
-            q
-            for q in self.query_stats
-            if q["duration_ms"] > self.slow_query_threshold_ms
+            q for q in query_stats if q["duration_ms"] > self.slow_query_threshold_ms
         ]
 
         return {
-            "total_queries": len(self.query_stats),
+            "total_queries": len(query_stats),
             "avg_duration_ms": sum(durations) / len(durations),
             "max_duration_ms": max(durations),
             "min_duration_ms": min(durations),
             "slow_queries_count": len(slow_queries),
-            "slow_query_percentage": (len(slow_queries) / len(self.query_stats)) * 100,
+            "slow_query_percentage": (len(slow_queries) / len(query_stats)) * 100,
         }
 
     def get_slowest_queries(self, limit: int = 10) -> list[dict[str, Any]]:

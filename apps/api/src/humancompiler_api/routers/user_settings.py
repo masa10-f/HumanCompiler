@@ -76,7 +76,7 @@ AVAILABLE_MODELS = {
 }
 
 
-async def validate_openai_api_key(api_key: str) -> bool:
+def validate_openai_api_key(api_key: str) -> bool:
     """Validate OpenAI API key by making a test request.
 
     Args:
@@ -127,7 +127,7 @@ async def get_available_models() -> dict:
 
 
 @router.get("/settings", response_model=UserSettingsResponse)
-async def get_user_settings(
+def get_user_settings(
     user_id: Annotated[UUID, Depends(get_current_user_id)],
     session: Annotated[Session, Depends(get_session)],
 ) -> UserSettingsResponse:
@@ -178,7 +178,7 @@ async def get_user_settings(
     response_model=UserSettingsResponse,
     status_code=status.HTTP_201_CREATED,
 )
-async def create_user_settings(
+def create_user_settings(
     user_id: Annotated[UUID, Depends(get_current_user_id)],
     settings_data: UserSettingsCreate,
     session: Annotated[Session, Depends(get_session)],
@@ -192,7 +192,7 @@ async def create_user_settings(
         )
 
     # Validate OpenAI API key
-    if not await validate_openai_api_key(settings_data.openai_api_key):
+    if not validate_openai_api_key(settings_data.openai_api_key):
         raise ValidationError("Invalid OpenAI API key")
 
     # Check if settings already exist
@@ -240,7 +240,7 @@ async def create_user_settings(
 
 
 @router.put("/settings", response_model=UserSettingsResponse)
-async def update_user_settings(
+def update_user_settings(
     user_id: Annotated[UUID, Depends(get_current_user_id)],
     settings_data: UserSettingsUpdate,
     session: Annotated[Session, Depends(get_session)],
@@ -264,7 +264,7 @@ async def update_user_settings(
     # Update fields if provided
     if settings_data.openai_api_key is not None:
         # Validate new API key
-        if not await validate_openai_api_key(settings_data.openai_api_key):
+        if not validate_openai_api_key(settings_data.openai_api_key):
             raise ValidationError("Invalid OpenAI API key")
         settings.openai_api_key_encrypted = get_crypto_service().encrypt(
             settings_data.openai_api_key
@@ -294,7 +294,7 @@ async def update_user_settings(
 
 
 @router.delete("/settings/openai-key", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_openai_key(
+def delete_openai_key(
     user_id: Annotated[UUID, Depends(get_current_user_id)],
     session: Annotated[Session, Depends(get_session)],
 ) -> None:
@@ -314,7 +314,7 @@ async def delete_openai_key(
 
 
 @router.put("/settings/email-notifications", response_model=UserSettingsResponse)
-async def update_email_notification_settings(
+def update_email_notification_settings(
     user_id: Annotated[UUID, Depends(get_current_user_id)],
     settings_data: EmailNotificationSettingsUpdate,
     session: Annotated[Session, Depends(get_session)],
@@ -364,7 +364,7 @@ async def update_email_notification_settings(
 
 
 @router.get("/settings/week-start", response_model=WeekStartSettings)
-async def get_week_start_settings(
+def get_week_start_settings(
     user_id: Annotated[UUID, Depends(get_current_user_id)],
     session: Annotated[Session, Depends(get_session)],
 ) -> WeekStartSettings:
@@ -375,7 +375,7 @@ async def get_week_start_settings(
 
 
 @router.put("/settings/week-start", response_model=WeekStartSettings)
-async def update_week_start_settings(
+def update_week_start_settings(
     user_id: Annotated[UUID, Depends(get_current_user_id)],
     settings_data: WeekStartSettings,
     session: Annotated[Session, Depends(get_session)],

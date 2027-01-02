@@ -8,6 +8,7 @@ from collections.abc import Callable
 from functools import wraps
 import hashlib
 import asyncio
+import threading
 from cachetools import TTLCache  # type: ignore[import-untyped]
 import logging
 
@@ -22,6 +23,8 @@ caches = {
     "long": TTLCache(maxsize=100, ttl=3600),  # 1 hour TTL for AI responses
     "extended": TTLCache(maxsize=50, ttl=900),  # 15 minutes TTL for analysis results
 }
+# TTLCache is not thread-safe, and the endpoints that use it run in worker threads.
+_caches_lock = threading.Lock()
 
 
 def get_cache_key(prefix: str, *args, **kwargs) -> str:
@@ -82,9 +85,11 @@ def cached(
             cache = caches.get(cache_type, caches["medium"])
 
             # Check cache
-            if cache_key in cache:
+            with _caches_lock:
+                cached_result = cache.get(cache_key)
+            if cached_result is not None:
                 logger.debug(f"Cache hit for {cache_key}")
-                return cache[cache_key]
+                return cached_result
 
             # Execute function and cache result
             logger.debug(f"Cache miss for {cache_key}")
@@ -94,7 +99,8 @@ def cached(
 
             # Store in cache if not None
             if result is not None:
-                cache[cache_key] = result
+                with _caches_lock:
+                    cache[cache_key] = result
                 logger.debug(f"Cached result for {cache_key}")
 
             return result
@@ -113,9 +119,11 @@ def cached(
             cache = caches.get(cache_type, caches["medium"])
 
             # Check cache
-            if cache_key in cache:
+            with _caches_lock:
+                cached_result = cache.get(cache_key)
+            if cached_result is not None:
                 logger.debug(f"Cache hit for {cache_key}")
-                return cache[cache_key]
+                return cached_result
 
             # Execute function and cache result
             logger.debug(f"Cache miss for {cache_key}")
@@ -123,7 +131,8 @@ def cached(
 
             # Store in cache if not None
             if result is not None:
-                cache[cache_key] = result
+                with _caches_lock:
+                    cache[cache_key] = result
                 logger.debug(f"Cached result for {cache_key}")
 
             return result
@@ -151,16 +160,17 @@ def invalidate_cache(cache_type: str = "all", pattern: str | None = None):
         target_caches = [caches.get(cache_type, caches["medium"])]
 
     for cache in target_caches:
-        if pattern:
-            # Selective invalidation
-            keys_to_delete = [k for k in cache.keys() if pattern in str(k)]
-            for key in keys_to_delete:
-                del cache[key]
-                logger.debug(f"Invalidated cache key: {key}")
-        else:
-            # Clear entire cache
-            cache.clear()
-            logger.debug(f"Cleared cache: {cache_type}")
+        with _caches_lock:
+            if pattern:
+                # Selective invalidation
+                keys_to_delete = [k for k in cache.keys() if pattern in str(k)]
+                for key in keys_to_delete:
+                    cache.pop(key, None)
+                    logger.debug(f"Invalidated cache key: {key}")
+            else:
+                # Clear entire cache
+                cache.clear()
+                logger.debug(f"Cleared cache: {cache_type}")
 
 
 def cache_stats() -> dict:

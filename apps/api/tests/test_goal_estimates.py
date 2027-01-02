@@ -140,7 +140,7 @@ def test_goal_estimate_cannot_be_set_directly(session, test_user_id, project, se
     assert _estimate(session, goal.id) == Decimal("3.00")
 
 
-async def test_project_estimate_is_sum_of_non_cancelled_goals(
+def test_project_estimate_is_sum_of_non_cancelled_goals(
     session, test_user_id, project, services
 ):
     goal_service, task_service = services
@@ -159,7 +159,7 @@ async def test_project_estimate_is_sum_of_non_cancelled_goals(
     session.expire_all()
 
     # SQLite needs UUID objects where PostgreSQL would accept strings.
-    progress = await get_project_progress(
+    progress = get_project_progress(
         project.id,
         session,
         AuthUser(user_id=test_user_id, email="t@example.com"),

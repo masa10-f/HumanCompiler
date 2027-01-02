@@ -155,8 +155,7 @@ def test_ready_requires_actionable_status_and_completed_dependencies(
     assert _dependency_state(dependent, [dependency])[0:2] == (False, True)
 
 
-@pytest.mark.asyncio
-async def test_workspace_summary_and_dependency_context(session, test_user_id):
+def test_workspace_summary_and_dependency_context(session, test_user_id):
     data = create_test_data(session, test_user_id)
     task_service = TaskService()
     prerequisite = task_service.create_task(
@@ -188,8 +187,8 @@ async def test_workspace_summary_and_dependency_context(session, test_user_id):
     session.flush()
     user = AuthUser(str(test_user_id), "test@example.com")
 
-    summary = await get_task_workspace_summary(session, user)
-    context = await get_task_dependency_context(dependent.id, session, user)
+    summary = get_task_workspace_summary(session, user)
+    context = get_task_dependency_context(dependent.id, session, user)
 
     assert summary.total == 2
     assert summary.ready == 1
@@ -199,8 +198,7 @@ async def test_workspace_summary_and_dependency_context(session, test_user_id):
     assert context.prerequisites[0].project_title == data["project"].title
 
 
-@pytest.mark.asyncio
-async def test_workspace_summary_uses_lightweight_aggregate_query(
+def test_workspace_summary_uses_lightweight_aggregate_query(
     session, test_user_id, monkeypatch
 ):
     data = create_test_data(session, test_user_id)
@@ -229,7 +227,7 @@ async def test_workspace_summary_uses_lightweight_aggregate_query(
         unexpected_dependency_load,
     )
 
-    summary = await get_task_workspace_summary(
+    summary = get_task_workspace_summary(
         session, AuthUser(str(test_user_id), "test@example.com")
     )
 
@@ -277,8 +275,7 @@ def test_workspace_summary_treats_task_due_now_as_overdue(session, test_user_id)
     assert summary["overdue"] == 1
 
 
-@pytest.mark.asyncio
-async def test_dependency_context_raises_not_found_for_missing_or_unowned_task(
+def test_dependency_context_raises_not_found_for_missing_or_unowned_task(
     session, test_user_id
 ):
     other_user_id = uuid4()
@@ -309,13 +306,12 @@ async def test_dependency_context_raises_not_found_for_missing_or_unowned_task(
     user = AuthUser(str(test_user_id), "test@example.com")
 
     with pytest.raises(ResourceNotFoundError):
-        await get_task_dependency_context(uuid4(), session, user)
+        get_task_dependency_context(uuid4(), session, user)
     with pytest.raises(ResourceNotFoundError):
-        await get_task_dependency_context(other_task.id, session, user)
+        get_task_dependency_context(other_task.id, session, user)
 
 
-@pytest.mark.asyncio
-async def test_dependency_graph_uses_prerequisite_to_dependent_direction(
+def test_dependency_graph_uses_prerequisite_to_dependent_direction(
     session, test_user_id
 ):
     data = create_test_data(session, test_user_id)
@@ -347,7 +343,7 @@ async def test_dependency_graph_uses_prerequisite_to_dependent_direction(
     session.add(relationship)
     session.flush()
 
-    graph = await get_task_dependency_graph(
+    graph = get_task_dependency_graph(
         session,
         AuthUser(str(test_user_id), "test@example.com"),
         search="Publish",
@@ -363,8 +359,7 @@ async def test_dependency_graph_uses_prerequisite_to_dependent_direction(
     assert nodes[dependent.id].is_context is False
 
 
-@pytest.mark.asyncio
-async def test_dependency_graph_skips_workspace_work_aggregates(
+def test_dependency_graph_skips_workspace_work_aggregates(
     session, test_user_id, monkeypatch
 ):
     data = create_test_data(session, test_user_id)
@@ -385,15 +380,14 @@ async def test_dependency_graph_skips_workspace_work_aggregates(
         shared_task_service, "get_workspace_tasks", unexpected_workspace_load
     )
 
-    graph = await get_task_dependency_graph(
+    graph = get_task_dependency_graph(
         session, AuthUser(str(test_user_id), "test@example.com")
     )
 
     assert [node.id for node in graph.nodes] == [task.id]
 
 
-@pytest.mark.asyncio
-async def test_dependency_graph_reports_limit_without_partial_graph(
+def test_dependency_graph_reports_limit_without_partial_graph(
     session, test_user_id, monkeypatch
 ):
     def oversized_workspace(*args, **kwargs):
@@ -403,7 +397,7 @@ async def test_dependency_graph_reports_limit_without_partial_graph(
         shared_task_service, "get_workspace_graph_tasks", oversized_workspace
     )
 
-    graph = await get_task_dependency_graph(
+    graph = get_task_dependency_graph(
         session,
         AuthUser(str(test_user_id), "test@example.com"),
     )

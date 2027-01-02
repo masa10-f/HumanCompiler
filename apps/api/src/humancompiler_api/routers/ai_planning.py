@@ -33,7 +33,7 @@ router = APIRouter(prefix="/ai", tags=["ai-planning"])
         500: {"model": ErrorResponse, "description": "Internal server error"},
     },
 )
-async def start_goal_task_draft_job(
+def start_goal_task_draft_job(
     request: GoalTaskDraftRequest,
     user_id: str = Depends(get_current_user_id),
     session: Session = Depends(get_session),
@@ -63,7 +63,7 @@ async def start_goal_task_draft_job(
         500: {"model": ErrorResponse, "description": "Internal server error"},
     },
 )
-async def get_goal_task_draft_job(
+def get_goal_task_draft_job(
     response_id: str,
     user_id: str = Depends(get_current_user_id),
     session: Session = Depends(get_session),
@@ -96,7 +96,7 @@ async def get_goal_task_draft_job(
         500: {"model": ErrorResponse, "description": "Internal server error"},
     },
 )
-async def generate_goal_task_draft(
+def generate_goal_task_draft(
     request: GoalTaskDraftRequest,
     user_id: str = Depends(get_current_user_id),
     session: Session = Depends(get_session),
@@ -129,7 +129,7 @@ async def generate_goal_task_draft(
         500: {"model": ErrorResponse, "description": "Internal server error"},
     },
 )
-async def apply_goal_task_draft(
+def apply_goal_task_draft(
     request: GoalTaskDraftApplyRequest,
     user_id: str = Depends(get_current_user_id),
     session: Session = Depends(get_session),
@@ -157,7 +157,7 @@ async def apply_goal_task_draft(
         500: {"model": ErrorResponse, "description": "Internal server error"},
     },
 )
-async def analyze_workload(
+def analyze_workload(
     project_ids: list[str] | None = None,
     user_id: str = Depends(get_current_user_id),
     session: Session = Depends(get_session),
@@ -196,7 +196,7 @@ async def analyze_workload(
         500: {"model": ErrorResponse, "description": "Internal server error"},
     },
 )
-async def suggest_task_priorities(
+def suggest_task_priorities(
     project_id: str | None = None,
     user_id: str = Depends(get_current_user_id),
     session: Session = Depends(get_session),

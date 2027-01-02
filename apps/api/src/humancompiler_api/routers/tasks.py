@@ -406,8 +406,39 @@ def _apply_daily_membership(
     session.add(plan)
 
 
+def _lock_bulk_targets(
+    session: Session, owner_id: UUID, mutations: list[BulkTaskMutation]
+) -> None:
+    """Lock the tasks and daily plans of a bulk change (a no-op on SQLite).
+
+    Nothing can then change them between the version check and the commit. Each
+    kind is locked in id order, so two bulk changes cannot deadlock."""
+    session.exec(
+        select(Task.id)
+        .join(Goal, Task.goal_id == Goal.id)
+        .join(Project, Goal.project_id == Project.id)
+        .where(
+            Project.owner_id == owner_id,
+            Task.id.in_({mutation.task_id for mutation in mutations}),
+        )
+        .order_by(Task.id)
+        .with_for_update(of=Task, key_share=True)
+    ).all()
+    dates = {
+        _parse_plan_date(plan.target_date)
+        for mutation in mutations
+        for plan in mutation.plans
+    }
+    session.exec(
+        select(Schedule.id)
+        .where(Schedule.user_id == owner_id, Schedule.date.in_(dates))
+        .order_by(Schedule.id)
+        .with_for_update(key_share=True)
+    ).all()
+
+
 @router.post("/bulk/preview", response_model=BulkTaskPreviewResponse)
-async def preview_bulk_task_changes(
+def preview_bulk_task_changes(
     request: BulkTaskRequest,
     session: Annotated[Session, Depends(get_session)],
     current_user: Annotated[AuthUser, Depends(get_current_user)],
@@ -417,7 +448,7 @@ async def preview_bulk_task_changes(
 
 
 @router.post("/bulk/apply", response_model=BulkTaskPreviewResponse)
-async def apply_bulk_task_changes(
+def apply_bulk_task_changes(
     request: BulkTaskApplyRequest,
     session: Annotated[Session, Depends(get_session)],
     current_user: Annotated[AuthUser, Depends(get_current_user)],
@@ -425,6 +456,7 @@ async def apply_bulk_task_changes(
     """Apply a previously previewed bulk change atomically."""
     owner_id = UUID(str(current_user.user_id))
     preview_request = BulkTaskRequest(mutations=request.mutations)
+    _lock_bulk_targets(session, owner_id, request.mutations)
     preview = _preview_bulk(session, owner_id, preview_request)
     if preview.expected_task_versions != request.expected_task_versions:
         raise HTTPException(
@@ -472,7 +504,7 @@ async def apply_bulk_task_changes(
 
 
 @router.post("/bulk/natural-language/preview", response_model=BulkTaskPreviewResponse)
-async def preview_natural_language_bulk_changes(
+def preview_natural_language_bulk_changes(
     request: NaturalLanguageBulkRequest,
     session: Annotated[Session, Depends(get_session)],
     current_user: Annotated[AuthUser, Depends(get_current_user)],
@@ -813,7 +845,7 @@ def build_workspace_items(
 
 @router.get("/", response_model=TaskWorkspacePage)
 @router.get("", response_model=TaskWorkspacePage, include_in_schema=False)
-async def get_task_workspace(
+def get_task_workspace(
     session: Annotated[Session, Depends(get_session)],
     current_user: Annotated[AuthUser, Depends(get_current_user)],
     skip: Annotated[int, Query(ge=0)] = 0,
@@ -877,7 +909,7 @@ async def get_task_workspace(
 
 
 @router.get("/summary", response_model=TaskWorkspaceSummary)
-async def get_task_workspace_summary(
+def get_task_workspace_summary(
     session: Annotated[Session, Depends(get_session)],
     current_user: Annotated[AuthUser, Depends(get_current_user)],
     project_id: UUID | None = None,
@@ -896,7 +928,7 @@ async def get_task_workspace_summary(
 
 
 @router.get("/dependency-graph", response_model=TaskDependencyGraphResponse)
-async def get_task_dependency_graph(
+def get_task_dependency_graph(
     session: Annotated[Session, Depends(get_session)],
     current_user: Annotated[AuthUser, Depends(get_current_user)],
     task_statuses: Annotated[list[TaskStatus] | None, Query(alias="status")] = None,
@@ -1010,7 +1042,7 @@ async def get_task_dependency_graph(
 
 
 @router.get("/recommendations", response_model=list[TaskRecommendation])
-async def get_task_recommendations(
+def get_task_recommendations(
     session: Annotated[Session, Depends(get_session)],
     current_user: Annotated[AuthUser, Depends(get_current_user)],
 ) -> list[TaskRecommendation]:
@@ -1078,7 +1110,7 @@ async def get_task_recommendations(
         404: {"model": ErrorResponse, "description": "Goal not found"},
     },
 )
-async def create_task(
+def create_task(
     task_data: TaskCreate,
     session: Annotated[Session, Depends(get_session)],
     current_user: Annotated[AuthUser, Depends(get_current_user)],
@@ -1096,7 +1128,7 @@ async def create_task(
         404: {"model": ErrorResponse, "description": "Goal not found"},
     },
 )
-async def get_tasks_by_goal(
+def get_tasks_by_goal(
     goal_id: str,
     session: Annotated[Session, Depends(get_session)],
     current_user: Annotated[AuthUser, Depends(get_current_user)],
@@ -1119,7 +1151,7 @@ async def get_tasks_by_goal(
         404: {"model": ErrorResponse, "description": "Project not found"},
     },
 )
-async def get_tasks_by_project(
+def get_tasks_by_project(
     project_id: str,
     session: Annotated[Session, Depends(get_session)],
     current_user: Annotated[AuthUser, Depends(get_current_user)],
@@ -1142,7 +1174,7 @@ async def get_tasks_by_project(
         404: {"model": ErrorResponse, "description": "Task not found"},
     },
 )
-async def get_task(
+def get_task(
     task_id: str,
     session: Annotated[Session, Depends(get_session)],
     current_user: Annotated[AuthUser, Depends(get_current_user)],
@@ -1165,7 +1197,7 @@ async def get_task(
     response_model=TaskDependencyContext,
     responses={404: {"model": ErrorResponse, "description": "Task not found"}},
 )
-async def get_task_dependency_context(
+def get_task_dependency_context(
     task_id: UUID,
     session: Annotated[Session, Depends(get_session)],
     current_user: Annotated[AuthUser, Depends(get_current_user)],
@@ -1230,7 +1262,7 @@ async def get_task_dependency_context(
         404: {"model": ErrorResponse, "description": "Task not found"},
     },
 )
-async def update_task(
+def update_task(
     task_id: str,
     task_data: TaskUpdate,
     session: Annotated[Session, Depends(get_session)],
@@ -1248,7 +1280,7 @@ async def update_task(
         404: {"model": ErrorResponse, "description": "Task not found"},
     },
 )
-async def delete_task(
+def delete_task(
     task_id: str,
     session: Annotated[Session, Depends(get_session)],
     current_user: Annotated[AuthUser, Depends(get_current_user)],
@@ -1266,7 +1298,7 @@ async def delete_task(
         400: {"model": ErrorResponse, "description": "Invalid dependency"},
     },
 )
-async def add_task_dependency(
+def add_task_dependency(
     task_id: str,
     dependency_data: TaskDependencyCreate,
     session: Annotated[Session, Depends(get_session)],
@@ -1295,7 +1327,7 @@ async def add_task_dependency(
         404: {"model": ErrorResponse, "description": "Task not found"},
     },
 )
-async def get_task_dependencies(
+def get_task_dependencies(
     task_id: str,
     session: Annotated[Session, Depends(get_session)],
     current_user: Annotated[AuthUser, Depends(get_current_user)],
@@ -1314,7 +1346,7 @@ async def get_task_dependencies(
         404: {"model": ErrorResponse, "description": "Dependency not found"},
     },
 )
-async def delete_task_dependency(
+def delete_task_dependency(
     task_id: str,
     dependency_id: str,
     session: Annotated[Session, Depends(get_session)],

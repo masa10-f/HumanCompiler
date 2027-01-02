@@ -70,6 +70,20 @@ from humancompiler_api.models import (
 from humancompiler_api.note_text import plain_text_to_note_html
 
 
+def lock_dependencies(session: Session, owner_id: str | UUID) -> None:
+    """Make the user's new dependencies run one after the other until the commit.
+
+    Otherwise two requests that add A->B and B->A both find no path and together
+    close a cycle. The user's row is locked because a longer cycle can close
+    from edges that share no task. FOR NO KEY UPDATE, so inserts that reference
+    the user do not wait. A no-op on SQLite."""
+    session.exec(
+        select(col(User.id))
+        .where(User.id == UUID(str(owner_id)))
+        .with_for_update(key_share=True)
+    ).first()
+
+
 def _dependency_path_exists(
     session: Session,
     node_id_column,
@@ -463,6 +477,13 @@ class GoalService(BaseService[Goal, GoalCreate, GoalUpdate]):
             limit,
             sort_by=sort_by.value,
             sort_order=sort_order.value,
+            # GoalResponse includes them: load them with two queries, not one
+            # per goal.
+            options=[
+                selectinload(Goal.dependencies).selectinload(
+                    GoalDependency.depends_on_goal
+                )
+            ],
             project_id=project_id,
         )
 
@@ -549,6 +570,7 @@ class GoalService(BaseService[Goal, GoalCreate, GoalUpdate]):
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Goal cannot depend on itself",
             )
+        lock_dependencies(session, owner_id)
         if _dependency_path_exists(
             session,
             GoalDependency.goal_id,
@@ -1152,6 +1174,7 @@ class TaskService(BaseService[Task, TaskCreate, TaskUpdate]):
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Task cannot depend on itself",
             )
+        lock_dependencies(session, owner_id)
         if _dependency_path_exists(
             session,
             TaskDependency.task_id,
@@ -2366,8 +2389,16 @@ class QuickTaskService(BaseService[QuickTask, QuickTaskCreate, QuickTaskUpdate])
         Raises:
             HTTPException: If quick task or goal not found
         """
-        # Get the quick task
-        quick_task = self.get_quick_task(session, quick_task_id, owner_id)
+        # Lock the quick task (a no-op on SQLite): a second conversion waits for
+        # the first to commit and then no longer finds it.
+        quick_task = session.exec(
+            select(QuickTask)
+            .where(
+                QuickTask.id == validate_uuid(quick_task_id, "quick_task_id"),
+                self._get_user_filter(validate_uuid(owner_id, "owner_id")),
+            )
+            .with_for_update()
+        ).first()
         if not quick_task:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
@@ -2392,12 +2423,14 @@ class QuickTaskService(BaseService[QuickTask, QuickTaskCreate, QuickTaskUpdate])
             priority=quick_task.priority,
             goal_id=goal_id,
         )
-        new_task = self.task_service.create_task(session, task_data, owner_id)
 
-        # Delete the quick task
-        self.delete_quick_task(session, quick_task_id, owner_id)
+        # One transaction, which also keeps the lock until the quick task is gone.
+        def convert() -> Task:
+            new_task = self.task_service.build(session, task_data, owner_id)
+            session.delete(quick_task)
+            return new_task
 
-        return new_task
+        return safe_execute(session, convert)
 
     def get_active_quick_tasks(
         self,

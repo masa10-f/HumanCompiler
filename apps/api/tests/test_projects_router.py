@@ -95,8 +95,7 @@ def test_get_session():
         assert session_gen is not None
 
 
-@pytest.mark.asyncio
-async def test_create_project_success(
+def test_create_project_success(
     mock_session, auth_user, project_create_data, mock_project
 ):
     """Test successful project creation"""
@@ -104,13 +103,12 @@ async def test_create_project_success(
         "humancompiler_api.routers.projects.project_service.create_project",
         return_value=mock_project,
     ):
-        result = await create_project(project_create_data, mock_session, auth_user)
+        result = create_project(project_create_data, mock_session, auth_user)
 
         assert isinstance(result, ProjectResponse)
 
 
-@pytest.mark.asyncio
-async def test_get_projects_success(mock_session, auth_user):
+def test_get_projects_success(mock_session, auth_user):
     """Test successful projects retrieval"""
     from datetime import datetime
     from decimal import Decimal
@@ -130,14 +128,13 @@ async def test_get_projects_success(mock_session, auth_user):
         "humancompiler_api.routers.projects.project_service.get_projects",
         return_value=mock_projects,
     ):
-        result = await get_projects(mock_session, auth_user)
+        result = get_projects(mock_session, auth_user)
 
         assert isinstance(result, list)
         assert len(result) > 0
 
 
-@pytest.mark.asyncio
-async def test_get_projects_with_pagination(mock_session, auth_user):
+def test_get_projects_with_pagination(mock_session, auth_user):
     """Test projects retrieval with pagination"""
     mock_projects = []
 
@@ -145,13 +142,12 @@ async def test_get_projects_with_pagination(mock_session, auth_user):
         "humancompiler_api.routers.projects.project_service.get_projects",
         return_value=mock_projects,
     ):
-        result = await get_projects(mock_session, auth_user, skip=10, limit=5)
+        result = get_projects(mock_session, auth_user, skip=10, limit=5)
 
         assert isinstance(result, list)
 
 
-@pytest.mark.asyncio
-async def test_get_projects_with_timing_logs(mock_session, auth_user):
+def test_get_projects_with_timing_logs(mock_session, auth_user):
     """Test projects retrieval includes timing logs"""
     from datetime import datetime
     from decimal import Decimal
@@ -175,7 +171,7 @@ async def test_get_projects_with_timing_logs(mock_session, auth_user):
             mock_log_instance = Mock()
             mock_logger.return_value = mock_log_instance
 
-            result = await get_projects(mock_session, auth_user)
+            result = get_projects(mock_session, auth_user)
 
             # Verify debug logging calls were made (changed from info to debug)
             assert mock_log_instance.debug.called
@@ -184,8 +180,7 @@ async def test_get_projects_with_timing_logs(mock_session, auth_user):
             )
 
 
-@pytest.mark.asyncio
-async def test_get_projects_error_handling(mock_session, auth_user):
+def test_get_projects_error_handling(mock_session, auth_user):
     """Test projects retrieval error handling"""
     with patch(
         "humancompiler_api.routers.projects.project_service.get_projects",
@@ -196,14 +191,13 @@ async def test_get_projects_error_handling(mock_session, auth_user):
             mock_logger.return_value = mock_log_instance
 
             with pytest.raises(Exception):
-                await get_projects(mock_session, auth_user)
+                get_projects(mock_session, auth_user)
 
             # Verify error was logged
             mock_log_instance.error.assert_called()
 
 
-@pytest.mark.asyncio
-async def test_get_project_success(mock_session, auth_user, mock_project):
+def test_get_project_success(mock_session, auth_user, mock_project):
     """Test successful single project retrieval"""
     project_id = UUID("12345678-1234-5678-1234-567812345678")
 
@@ -211,13 +205,12 @@ async def test_get_project_success(mock_session, auth_user, mock_project):
         "humancompiler_api.routers.projects.project_service.get_project",
         return_value=mock_project,
     ):
-        result = await get_project(project_id, mock_session, auth_user)
+        result = get_project(project_id, mock_session, auth_user)
 
         assert isinstance(result, ProjectResponse)
 
 
-@pytest.mark.asyncio
-async def test_get_project_not_found(mock_session, auth_user):
+def test_get_project_not_found(mock_session, auth_user):
     """Test project not found scenario"""
     project_id = UUID("12345678-1234-5678-1234-567812345678")
 
@@ -226,13 +219,12 @@ async def test_get_project_not_found(mock_session, auth_user):
         return_value=None,
     ):
         with pytest.raises(HTTPException) as exc_info:
-            await get_project(project_id, mock_session, auth_user)
+            get_project(project_id, mock_session, auth_user)
 
         assert exc_info.value.status_code == status.HTTP_404_NOT_FOUND
 
 
-@pytest.mark.asyncio
-async def test_update_project_success(
+def test_update_project_success(
     mock_session, auth_user, project_update_data, mock_project
 ):
     """Test successful project update"""
@@ -242,26 +234,24 @@ async def test_update_project_success(
         "humancompiler_api.routers.projects.project_service.update_project",
         return_value=mock_project,
     ):
-        result = await update_project(
+        result = update_project(
             project_id, project_update_data, mock_session, auth_user
         )
 
         assert isinstance(result, ProjectResponse)
 
 
-@pytest.mark.asyncio
-async def test_delete_project_success(mock_session, auth_user):
+def test_delete_project_success(mock_session, auth_user):
     """Test successful project deletion"""
     project_id = UUID("12345678-1234-5678-1234-567812345678")
 
     with patch("humancompiler_api.routers.projects.project_service.delete_project"):
-        result = await delete_project(project_id, mock_session, auth_user)
+        result = delete_project(project_id, mock_session, auth_user)
 
         assert result is None  # Delete endpoint returns None
 
 
-@pytest.mark.asyncio
-async def test_delete_project_error(mock_session, auth_user):
+def test_delete_project_error(mock_session, auth_user):
     """Test project deletion error handling"""
     project_id = UUID("12345678-1234-5678-1234-567812345678")
 
@@ -274,15 +264,14 @@ async def test_delete_project_error(mock_session, auth_user):
             mock_logger.return_value = mock_log_instance
 
             with pytest.raises(HTTPException) as exc_info:
-                await delete_project(project_id, mock_session, auth_user)
+                delete_project(project_id, mock_session, auth_user)
 
             assert exc_info.value.status_code == status.HTTP_500_INTERNAL_SERVER_ERROR
             # Verify error logging
             assert mock_log_instance.error.called
 
 
-@pytest.mark.asyncio
-async def test_create_project_service_call(
+def test_create_project_service_call(
     mock_session, auth_user, project_create_data, mock_project
 ):
     """Test that create_project calls service with correct parameters"""
@@ -290,29 +279,27 @@ async def test_create_project_service_call(
         "humancompiler_api.routers.projects.project_service.create_project",
         return_value=mock_project,
     ) as mock_create:
-        await create_project(project_create_data, mock_session, auth_user)
+        create_project(project_create_data, mock_session, auth_user)
 
         mock_create.assert_called_once_with(
             mock_session, project_create_data, auth_user.user_id
         )
 
 
-@pytest.mark.asyncio
-async def test_get_projects_service_call(mock_session, auth_user):
+def test_get_projects_service_call(mock_session, auth_user):
     """Test that get_projects calls service with correct parameters"""
     with patch(
         "humancompiler_api.routers.projects.project_service.get_projects",
         return_value=[],
     ) as mock_get:
-        await get_projects(mock_session, auth_user, skip=5, limit=10)
+        get_projects(mock_session, auth_user, skip=5, limit=10)
 
         mock_get.assert_called_once_with(
             mock_session, auth_user.user_id, 5, 10, SortBy.STATUS, SortOrder.ASC
         )
 
 
-@pytest.mark.asyncio
-async def test_get_project_service_call(mock_session, auth_user, mock_project):
+def test_get_project_service_call(mock_session, auth_user, mock_project):
     """Test that get_project calls service with correct parameters"""
     project_id = UUID("12345678-1234-5678-1234-567812345678")
 
@@ -320,13 +307,12 @@ async def test_get_project_service_call(mock_session, auth_user, mock_project):
         "humancompiler_api.routers.projects.project_service.get_project",
         return_value=mock_project,
     ) as mock_get:
-        await get_project(project_id, mock_session, auth_user)
+        get_project(project_id, mock_session, auth_user)
 
         mock_get.assert_called_once_with(mock_session, project_id, auth_user.user_id)
 
 
-@pytest.mark.asyncio
-async def test_update_project_service_call(
+def test_update_project_service_call(
     mock_session, auth_user, project_update_data, mock_project
 ):
     """Test that update_project calls service with correct parameters"""
@@ -336,22 +322,21 @@ async def test_update_project_service_call(
         "humancompiler_api.routers.projects.project_service.update_project",
         return_value=mock_project,
     ) as mock_update:
-        await update_project(project_id, project_update_data, mock_session, auth_user)
+        update_project(project_id, project_update_data, mock_session, auth_user)
 
         mock_update.assert_called_once_with(
             mock_session, project_id, auth_user.user_id, project_update_data
         )
 
 
-@pytest.mark.asyncio
-async def test_delete_project_service_call(mock_session, auth_user):
+def test_delete_project_service_call(mock_session, auth_user):
     """Test that delete_project calls service with correct parameters"""
     project_id = UUID("12345678-1234-5678-1234-567812345678")
 
     with patch(
         "humancompiler_api.routers.projects.project_service.delete_project"
     ) as mock_delete:
-        await delete_project(project_id, mock_session, auth_user)
+        delete_project(project_id, mock_session, auth_user)
 
         mock_delete.assert_called_once_with(mock_session, project_id, auth_user.user_id)
 
@@ -372,8 +357,7 @@ def test_error_response_creation():
     assert error.error.details["project_id"] == str(project_id)
 
 
-@pytest.mark.asyncio
-async def test_get_projects_with_sorting_parameters(mock_session, auth_user):
+def test_get_projects_with_sorting_parameters(mock_session, auth_user):
     """Test projects retrieval with sorting parameters"""
     mock_projects = []
 
@@ -381,7 +365,7 @@ async def test_get_projects_with_sorting_parameters(mock_session, auth_user):
         "humancompiler_api.routers.projects.project_service.get_projects",
         return_value=mock_projects,
     ) as mock_get:
-        result = await get_projects(
+        result = get_projects(
             mock_session,
             auth_user,
             skip=0,
@@ -397,8 +381,7 @@ async def test_get_projects_with_sorting_parameters(mock_session, auth_user):
         assert isinstance(result, list)
 
 
-@pytest.mark.asyncio
-async def test_get_projects_with_default_sorting(mock_session, auth_user):
+def test_get_projects_with_default_sorting(mock_session, auth_user):
     """Test projects retrieval with default sorting parameters"""
     mock_projects = []
 
@@ -406,7 +389,7 @@ async def test_get_projects_with_default_sorting(mock_session, auth_user):
         "humancompiler_api.routers.projects.project_service.get_projects",
         return_value=mock_projects,
     ) as mock_get:
-        result = await get_projects(mock_session, auth_user)
+        result = get_projects(mock_session, auth_user)
 
         # Verify that the service was called with default sorting parameters
         mock_get.assert_called_once_with(

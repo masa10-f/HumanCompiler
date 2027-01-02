@@ -41,7 +41,7 @@ def get_session() -> Generator[Session, None, None]:
     summary="Get pending reschedule suggestions",
     description="Get all pending reschedule suggestions for the authenticated user.",
 )
-async def get_pending_suggestions(
+def get_pending_suggestions(
     session: Annotated[Session, Depends(get_session)],
     current_user: Annotated[AuthUser, Depends(get_current_user)],
 ) -> list[RescheduleSuggestionResponse]:
@@ -62,7 +62,7 @@ async def get_pending_suggestions(
     summary="Get reschedule suggestion details",
     description="Get details of a specific reschedule suggestion.",
 )
-async def get_suggestion(
+def get_suggestion(
     suggestion_id: str,
     session: Annotated[Session, Depends(get_session)],
     current_user: Annotated[AuthUser, Depends(get_current_user)],
@@ -93,7 +93,7 @@ async def get_suggestion(
     summary="Accept reschedule suggestion",
     description="Accept a reschedule suggestion and apply the proposed schedule.",
 )
-async def accept_suggestion(
+def accept_suggestion(
     suggestion_id: str,
     session: Annotated[Session, Depends(get_session)],
     current_user: Annotated[AuthUser, Depends(get_current_user)],
@@ -119,7 +119,7 @@ async def accept_suggestion(
     summary="Reject reschedule suggestion",
     description="Reject a reschedule suggestion and keep the original schedule.",
 )
-async def reject_suggestion(
+def reject_suggestion(
     suggestion_id: str,
     session: Annotated[Session, Depends(get_session)],
     current_user: Annotated[AuthUser, Depends(get_current_user)],
@@ -141,7 +141,7 @@ async def reject_suggestion(
     summary="Get reschedule decision history",
     description="Get the history of reschedule decisions for learning analysis.",
 )
-async def get_decision_history(
+def get_decision_history(
     session: Annotated[Session, Depends(get_session)],
     current_user: Annotated[AuthUser, Depends(get_current_user)],
     limit: Annotated[

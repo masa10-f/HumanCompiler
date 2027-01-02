@@ -41,7 +41,7 @@ SUMMARY_LATEST = 3
 
 
 @router.get("", response_model=ProposalListResponse)
-async def list_proposals(
+def list_proposals(
     session: Annotated[Session, Depends(get_session)],
     current_user: Annotated[AuthUser, Depends(get_current_user)],
     proposal_status: Annotated[
@@ -85,7 +85,7 @@ async def list_proposals(
 
 
 @router.get("/summary", response_model=ProposalSummaryResponse)
-async def proposals_summary(
+def proposals_summary(
     session: Annotated[Session, Depends(get_session)],
     current_user: Annotated[AuthUser, Depends(get_current_user)],
 ) -> ProposalSummaryResponse:
@@ -120,7 +120,7 @@ async def proposals_summary(
 
 
 @router.get("/{proposal_id}", response_model=ProposalResponse)
-async def get_proposal(
+def get_proposal(
     proposal_id: UUID,
     session: Annotated[Session, Depends(get_session)],
     current_user: Annotated[AuthUser, Depends(get_current_user)],
@@ -138,7 +138,7 @@ async def get_proposal(
 
 
 @router.post("/{proposal_id}/accept", response_model=ProposalResponse)
-async def accept_proposal(
+def accept_proposal(
     proposal_id: UUID,
     data: ProposalAcceptRequest,
     session: Annotated[Session, Depends(get_session)],
@@ -151,7 +151,7 @@ async def accept_proposal(
 
 
 @router.post("/{proposal_id}/reject", response_model=ProposalResponse)
-async def reject_proposal(
+def reject_proposal(
     proposal_id: UUID,
     data: ProposalRejectRequest,
     session: Annotated[Session, Depends(get_session)],

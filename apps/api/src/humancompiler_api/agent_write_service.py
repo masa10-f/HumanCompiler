@@ -61,6 +61,7 @@ from humancompiler_api.note_markdown import markdown_to_note_html
 from humancompiler_api.proposal_payloads import NoteTarget
 from humancompiler_api.services import (
     _dependency_path_exists,
+    lock_dependencies,
     _touch,
     goal_service,
     log_service,
@@ -566,8 +567,8 @@ def add_task_dependency(
         depends_on = _owned_task(
             session, user_id, depends_on_task_id, "Dependency task not found"
         )
-        # Lock both tasks in one order, so two requests adding A->B and B->A
-        # run one after the other and the second sees the first's row.
+        lock_dependencies(session, user_id)
+        # Lock both tasks in one order, so two requests cannot deadlock.
         for entity in sorted((task, depends_on), key=lambda item: str(item.id)):
             _lock(session, entity)
         goal = _owned_goal(session, user_id, task.goal_id)
