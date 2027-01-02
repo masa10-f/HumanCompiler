@@ -405,6 +405,37 @@ def _apply_daily_membership(
     session.add(plan)
 
 
+def _lock_bulk_targets(
+    session: Session, owner_id: UUID, mutations: list[BulkTaskMutation]
+) -> None:
+    """Lock the tasks and daily plans of a bulk change (a no-op on SQLite).
+
+    Nothing can then change them between the version check and the commit. Each
+    kind is locked in id order, so two bulk changes cannot deadlock."""
+    session.exec(
+        select(Task.id)
+        .join(Goal, Task.goal_id == Goal.id)
+        .join(Project, Goal.project_id == Project.id)
+        .where(
+            Project.owner_id == owner_id,
+            Task.id.in_({mutation.task_id for mutation in mutations}),
+        )
+        .order_by(Task.id)
+        .with_for_update(of=Task, key_share=True)
+    ).all()
+    dates = {
+        _parse_plan_date(plan.target_date)
+        for mutation in mutations
+        for plan in mutation.plans
+    }
+    session.exec(
+        select(Schedule.id)
+        .where(Schedule.user_id == owner_id, Schedule.date.in_(dates))
+        .order_by(Schedule.id)
+        .with_for_update(key_share=True)
+    ).all()
+
+
 @router.post("/bulk/preview", response_model=BulkTaskPreviewResponse)
 def preview_bulk_task_changes(
     request: BulkTaskRequest,
@@ -424,6 +455,7 @@ def apply_bulk_task_changes(
     """Apply a previously previewed bulk change atomically."""
     owner_id = UUID(str(current_user.user_id))
     preview_request = BulkTaskRequest(mutations=request.mutations)
+    _lock_bulk_targets(session, owner_id, request.mutations)
     preview = _preview_bulk(session, owner_id, preview_request)
     if preview.expected_task_versions != request.expected_task_versions:
         raise HTTPException(
