@@ -20,6 +20,7 @@ import {
 } from '@/components/ui/table';
 import { useAuth } from '@/hooks/use-auth';
 import { triageApi } from '@/lib/api';
+import { triageReasonLabel } from '@/lib/triage-reason-label';
 import type { TriageItem, TriageRecommendation, TriageRun } from '@/types/triage';
 import { taskPriorityLabels, workTypeLabels } from '@/types/task';
 
@@ -29,11 +30,6 @@ const effectiveAction = (item: TriageItem): TriageRecommendation =>
   item.user_override || item.recommendation;
 
 const formatHours = (value: number | undefined) => `${(value || 0).toFixed(1)}h`;
-// Reason codes are stored as data, so the priority one (`priority_2`) is named here.
-const reasonLabel = (code: string) => {
-  const priority = code.match(/^priority_(\d+)$/)?.[1];
-  return priority ? `優先度 ${taskPriorityLabels[Number(priority)] ?? priority}` : code;
-};
 const capacityLoad = (item: TriageItem) => item.capacity_load_hours ?? item.remaining_hours;
 
 export default function TriagePage() {
@@ -167,7 +163,7 @@ export default function TriagePage() {
                 <div className="mt-1 flex flex-wrap gap-1">
                   {item.reason_codes.slice(0, 3).map((reason) => (
                     <Badge key={reason} variant="secondary" className="text-[10px]">
-                      {reasonLabel(reason)}
+                      {triageReasonLabel(reason)}
                     </Badge>
                   ))}
                 </div>
