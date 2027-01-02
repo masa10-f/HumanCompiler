@@ -43,7 +43,7 @@ async def test_new_user_defaults_match_model_picker():
     models = await get_available_models()
     session = Mock()
     session.exec.return_value.one_or_none.return_value = None
-    settings = await get_user_settings(uuid4(), session)
+    settings = get_user_settings(uuid4(), session)
     assert settings.openai_model == models["default_model"] == "gpt-6-sol"
     assert UserSettings().openai_model == "gpt-6-sol"
     assert UserSettingsCreate(openai_api_key="test-key").openai_model == "gpt-6-sol"
@@ -58,12 +58,12 @@ async def test_existing_model_selection_is_preserved_and_can_be_saved(model):
     session.exec.return_value.one_or_none.return_value = saved
 
     models = await get_available_models()
-    settings = await get_user_settings(saved.user_id, session)
+    settings = get_user_settings(saved.user_id, session)
     assert settings.openai_model == model
     assert model in models["models"]
     session.commit.assert_not_called()
 
-    updated = await update_user_settings(
+    updated = update_user_settings(
         saved.user_id, UserSettingsUpdate(openai_model=model), session
     )
     assert updated.openai_model == model

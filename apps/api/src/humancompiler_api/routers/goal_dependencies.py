@@ -20,7 +20,7 @@ router = APIRouter(prefix="/api/goal-dependencies", tags=["goal-dependencies"])
 @router.post(
     "/", response_model=GoalDependencyResponse, status_code=status.HTTP_201_CREATED
 )
-async def create_goal_dependency(
+def create_goal_dependency(
     dependency: GoalDependencyCreate,
     db: Annotated[Session, Depends(get_db)],
     current_user: Annotated[AuthUser, Depends(get_current_user)],
@@ -43,7 +43,7 @@ async def create_goal_dependency(
     response_model=list[GoalDependencyResponse],
     include_in_schema=False,  # Don't duplicate in OpenAPI schema
 )
-async def get_goal_dependencies(
+def get_goal_dependencies(
     goal_id: UUID,
     db: Annotated[Session, Depends(get_db)],
     current_user: Annotated[AuthUser, Depends(get_current_user)],
@@ -59,7 +59,7 @@ async def get_goal_dependencies(
     status_code=status.HTTP_204_NO_CONTENT,
     include_in_schema=False,  # Don't duplicate in OpenAPI schema
 )
-async def delete_goal_dependency(
+def delete_goal_dependency(
     dependency_id: UUID,
     db: Annotated[Session, Depends(get_db)],
     current_user: Annotated[AuthUser, Depends(get_current_user)],

@@ -23,7 +23,7 @@ router = APIRouter(prefix="/triage", tags=["triage"])
 
 
 @router.get("/settings", response_model=TriageCapacitySettingsResponse)
-async def get_triage_settings(
+def get_triage_settings(
     user_id: UUID = Depends(get_current_user_id),
     session: Session = Depends(get_session),
 ) -> TriageCapacitySettingsResponse:
@@ -32,7 +32,7 @@ async def get_triage_settings(
 
 
 @router.put("/settings", response_model=TriageCapacitySettingsResponse)
-async def update_triage_settings(
+def update_triage_settings(
     settings_data: TriageCapacitySettingsUpdate,
     user_id: UUID = Depends(get_current_user_id),
     session: Session = Depends(get_session),
@@ -42,7 +42,7 @@ async def update_triage_settings(
 
 
 @router.post("/runs", response_model=TriageRunResponse)
-async def create_triage_run(
+def create_triage_run(
     request: TriageRunCreateRequest | None = None,
     user_id: UUID = Depends(get_current_user_id),
     session: Session = Depends(get_session),
@@ -58,7 +58,7 @@ async def create_triage_run(
 
 
 @router.get("/runs/latest", response_model=TriageRunResponse | None)
-async def get_latest_triage_run(
+def get_latest_triage_run(
     user_id: UUID = Depends(get_current_user_id),
     session: Session = Depends(get_session),
 ) -> TriageRunResponse | None:
@@ -67,7 +67,7 @@ async def get_latest_triage_run(
 
 
 @router.get("/runs/{run_id}", response_model=TriageRunResponse)
-async def get_triage_run(
+def get_triage_run(
     run_id: UUID,
     user_id: UUID = Depends(get_current_user_id),
     session: Session = Depends(get_session),
@@ -77,7 +77,7 @@ async def get_triage_run(
 
 
 @router.patch("/runs/{run_id}/items/{item_id}", response_model=TriageRunResponse)
-async def override_triage_item(
+def override_triage_item(
     run_id: UUID,
     item_id: UUID,
     request: TriageItemOverrideRequest,
@@ -91,7 +91,7 @@ async def override_triage_item(
 
 
 @router.post("/runs/{run_id}/apply", response_model=TriageApplyResponse)
-async def apply_triage_run(
+def apply_triage_run(
     run_id: UUID,
     request: TriageApplyRequest,
     user_id: UUID = Depends(get_current_user_id),

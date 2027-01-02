@@ -63,7 +63,7 @@ def get_session() -> Generator[Session, None, None]:
     summary="Start a new work session",
     description="Start a new work session for a specific task. Only one active session per user is allowed.",
 )
-async def start_session(
+def start_session(
     start_data: WorkSessionStartRequest,
     session: Annotated[Session, Depends(get_session)],
     current_user: Annotated[AuthUser, Depends(get_current_user)],
@@ -86,7 +86,7 @@ async def start_session(
     summary="Checkout current session",
     description="End the current session with a decision (continue/switch/break/complete), KPT reflection, and optionally update remaining estimate. A log entry is automatically created. Returns reschedule suggestion if schedule changes are detected.",
 )
-async def checkout_session(
+def checkout_session(
     checkout_data: WorkSessionCheckoutRequest,
     session: Annotated[Session, Depends(get_session)],
     current_user: Annotated[AuthUser, Depends(get_current_user)],
@@ -150,7 +150,7 @@ async def checkout_session(
         409: {"model": ErrorResponse, "description": "Target task is unavailable"},
     },
 )
-async def switch_session(
+def switch_session(
     switch_data: WorkSessionSwitchRequest,
     session: Annotated[Session, Depends(get_session)],
     current_user: Annotated[AuthUser, Depends(get_current_user)],
@@ -176,7 +176,7 @@ async def switch_session(
     summary="Pause current session",
     description="Pause the current active session. Time spent while paused is not counted towards actual work time.",
 )
-async def pause_session(
+def pause_session(
     session: Annotated[Session, Depends(get_session)],
     current_user: Annotated[AuthUser, Depends(get_current_user)],
 ) -> WorkSessionResponse:
@@ -195,7 +195,7 @@ async def pause_session(
     summary="Resume paused session",
     description="Resume a paused session. Optionally extends planned_checkout_at by the pause duration.",
 )
-async def resume_session(
+def resume_session(
     session: Annotated[Session, Depends(get_session)],
     current_user: Annotated[AuthUser, Depends(get_current_user)],
     resume_data: WorkSessionResumeRequest = WorkSessionResumeRequest(),
@@ -213,7 +213,7 @@ async def resume_session(
     summary="Get current active session",
     description="Get the current active session for the authenticated user. Returns null if no active session exists.",
 )
-async def get_current_session(
+def get_current_session(
     session: Annotated[Session, Depends(get_session)],
     current_user: Annotated[AuthUser, Depends(get_current_user)],
 ) -> WorkSessionResponse | None:
@@ -232,7 +232,7 @@ async def get_current_session(
     summary="Get session history",
     description="Get all sessions for the authenticated user, ordered by start time descending.",
 )
-async def get_session_history(
+def get_session_history(
     session: Annotated[Session, Depends(get_session)],
     current_user: Annotated[AuthUser, Depends(get_current_user)],
     skip: Annotated[int, Query(ge=0, description="Number of records to skip")] = 0,
@@ -256,7 +256,7 @@ async def get_session_history(
         "Runner session it came from, and every session without a time log."
     ),
 )
-async def get_work_records(
+def get_work_records(
     session: Annotated[Session, Depends(get_session)],
     current_user: Annotated[AuthUser, Depends(get_current_user)],
     skip: Annotated[int, Query(ge=0, description="Number of records to skip")] = 0,
@@ -290,7 +290,7 @@ async def get_work_records(
     "/task/{task_id}/resume-context",
     response_model=WorkSessionResumeContextResponse | None,
 )
-async def get_resume_context(
+def get_resume_context(
     task_id: str,
     session: Annotated[Session, Depends(get_session)],
     current_user: Annotated[AuthUser, Depends(get_current_user)],
@@ -323,7 +323,7 @@ async def get_resume_context(
     summary="Get sessions for a specific task",
     description="Get all sessions for a specific task, ordered by start time descending.",
 )
-async def get_sessions_by_task(
+def get_sessions_by_task(
     task_id: str,
     session: Annotated[Session, Depends(get_session)],
     current_user: Annotated[AuthUser, Depends(get_current_user)],
@@ -349,7 +349,7 @@ async def get_sessions_by_task(
     summary="Update work session KPT",
     description="Update KPT (Keep/Problem/Try) fields of a completed work session. Only KPT fields can be updated.",
 )
-async def update_session(
+def update_session(
     session_id: str,
     update_data: WorkSessionUpdate,
     session: Annotated[Session, Depends(get_session)],
@@ -378,7 +378,7 @@ async def update_session(
     summary="Snooze current session checkout",
     description="Extend the planned checkout time by 5 minutes. Limited to 2 snoozes per session. Cannot snooze if session is marked unresponsive.",
 )
-async def snooze_session(
+def snooze_session(
     snooze_data: SnoozeRequest,
     session: Annotated[Session, Depends(get_session)],
     current_user: Annotated[AuthUser, Depends(get_current_user)],
@@ -408,7 +408,7 @@ async def snooze_session(
     summary="Get unresponsive session",
     description="Check if there's an unresponsive session requiring immediate checkout. Returns the session if found, null otherwise.",
 )
-async def get_unresponsive_session(
+def get_unresponsive_session(
     session: Annotated[Session, Depends(get_session)],
     current_user: Annotated[AuthUser, Depends(get_current_user)],
 ) -> WorkSessionResponse | None:

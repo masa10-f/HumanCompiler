@@ -122,7 +122,7 @@ def _conflict(current: WeeklyNote | None) -> HTTPException:
 
 
 @router.get("", response_model=WeeklyNoteListResponse)
-async def list_weekly_notes(
+def list_weekly_notes(
     before: Annotated[
         date | None, Query(description="Only weeks that start before this date.")
     ] = None,
@@ -149,7 +149,7 @@ async def list_weekly_notes(
 
 
 @router.get("/{day}", response_model=WeeklyNoteResponse)
-async def get_weekly_note(
+def get_weekly_note(
     day: date,
     user_id: UUID = Depends(get_current_user_id),
     session: Session = Depends(get_session),
@@ -164,7 +164,7 @@ async def get_weekly_note(
     response_model=WeeklyNoteResponse,
     responses={409: {"description": "The note changed since expected_updated_at"}},
 )
-async def update_weekly_note(
+def update_weekly_note(
     week_start: date,
     request: WeeklyNoteUpdate,
     user_id: UUID = Depends(get_current_user_id),

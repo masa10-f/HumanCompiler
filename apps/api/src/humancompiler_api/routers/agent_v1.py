@@ -214,7 +214,7 @@ def _schedules_by_date(
 
 
 @router.get("/me", response_model=AgentMeResponse)
-async def get_me(
+def get_me(
     session: Annotated[Session, Depends(get_session)],
     principal: Annotated[AgentPrincipal, Depends(get_agent_principal)],
 ) -> AgentMeResponse:
@@ -237,7 +237,7 @@ async def get_me(
     response_model=AgentPage[ProjectResponse],
     description=f"List the user's projects ordered by (updated_at, id). {INCREMENTAL_SYNC_GUIDE}",
 )
-async def list_projects(
+def list_projects(
     session: Annotated[Session, Depends(get_session)],
     principal: Annotated[
         AgentPrincipal, Depends(require_scope(AgentScope.PROJECTS_READ))
@@ -260,7 +260,7 @@ async def list_projects(
 
 
 @router.get("/projects/{project_id}", response_model=ProjectResponse)
-async def get_project(
+def get_project(
     project_id: UUID,
     session: Annotated[Session, Depends(get_session)],
     principal: Annotated[
@@ -314,7 +314,7 @@ def get_project_timeline(
     response_model=AgentPage[GoalResponse],
     description=f"List the user's goals ordered by (updated_at, id). {INCREMENTAL_SYNC_GUIDE}",
 )
-async def list_goals(
+def list_goals(
     session: Annotated[Session, Depends(get_session)],
     principal: Annotated[AgentPrincipal, Depends(require_scope(AgentScope.GOALS_READ))],
     params: Annotated[PageParams, Depends(page_params())],
@@ -339,7 +339,7 @@ async def list_goals(
 
 
 @router.get("/goals/{goal_id}", response_model=GoalResponse)
-async def get_goal(
+def get_goal(
     goal_id: UUID,
     session: Annotated[Session, Depends(get_session)],
     principal: Annotated[AgentPrincipal, Depends(require_scope(AgentScope.GOALS_READ))],
@@ -358,7 +358,7 @@ async def get_goal(
     response_model=AgentPage[TaskResponse],
     description=f"List the user's tasks ordered by (updated_at, id). {INCREMENTAL_SYNC_GUIDE}",
 )
-async def list_tasks(
+def list_tasks(
     session: Annotated[Session, Depends(get_session)],
     principal: Annotated[AgentPrincipal, Depends(require_scope(AgentScope.TASKS_READ))],
     params: Annotated[PageParams, Depends(page_params())],
@@ -391,7 +391,7 @@ async def list_tasks(
 
 
 @router.get("/tasks/{task_id}", response_model=TaskResponse)
-async def get_task(
+def get_task(
     task_id: UUID,
     session: Annotated[Session, Depends(get_session)],
     principal: Annotated[AgentPrincipal, Depends(require_scope(AgentScope.TASKS_READ))],
@@ -410,7 +410,7 @@ async def get_task(
     response_model=AgentPage[QuickTaskResponse],
     description=f"List the user's quick tasks ordered by (updated_at, id). {INCREMENTAL_SYNC_GUIDE}",
 )
-async def list_quick_tasks(
+def list_quick_tasks(
     session: Annotated[Session, Depends(get_session)],
     principal: Annotated[
         AgentPrincipal, Depends(require_scope(AgentScope.QUICK_TASKS_READ))
@@ -437,7 +437,7 @@ async def list_quick_tasks(
     response_model=AgentPage[LogResponse],
     description=f"List the user's work logs ordered by (updated_at, id). {INCREMENTAL_SYNC_GUIDE}",
 )
-async def list_logs(
+def list_logs(
     session: Annotated[Session, Depends(get_session)],
     principal: Annotated[AgentPrincipal, Depends(require_scope(AgentScope.LOGS_READ))],
     params: Annotated[PageParams, Depends(page_params())],
@@ -465,7 +465,7 @@ async def list_logs(
         "work session's updated_at; read task changes from /tasks."
     ),
 )
-async def list_work_sessions(
+def list_work_sessions(
     session: Annotated[Session, Depends(get_session)],
     principal: Annotated[
         AgentPrincipal, Depends(require_scope(AgentScope.WORK_SESSIONS_READ))
@@ -503,7 +503,7 @@ async def list_work_sessions(
         "attached directly to that item, not notes on its goals or tasks."
     ),
 )
-async def list_context_notes(
+def list_context_notes(
     session: Annotated[Session, Depends(get_session)],
     principal: Annotated[AgentPrincipal, Depends(require_scope(AgentScope.NOTES_READ))],
     params: Annotated[PageParams, Depends(page_params())],
@@ -551,7 +551,7 @@ async def list_context_notes(
         "the date range with date_from and date_to."
     ),
 )
-async def list_daily_plans(
+def list_daily_plans(
     session: Annotated[Session, Depends(get_session)],
     principal: Annotated[
         AgentPrincipal, Depends(require_scope(AgentScope.DAILY_PLANS_READ))
@@ -603,7 +603,7 @@ async def list_daily_plans(
         f"included, so a cleared note shows up in a diff. {INCREMENTAL_SYNC_GUIDE}"
     ),
 )
-async def list_weekly_notes(
+def list_weekly_notes(
     session: Annotated[Session, Depends(get_session)],
     principal: Annotated[
         AgentPrincipal, Depends(require_scope(AgentScope.WEEKLY_NOTES_READ))

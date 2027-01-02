@@ -106,16 +106,13 @@ def planning_data(session: Session):
     return user, project, goal, first, second, quick
 
 
-@pytest.mark.asyncio
-async def test_blank_plan_and_revision_conflict(
-    session: Session, planning_data
-) -> None:
+def test_blank_plan_and_revision_conflict(session: Session, planning_data) -> None:
     user = planning_data[0]
-    blank = await get_daily_plan("2030-01-02", str(user.id), session)
+    blank = get_daily_plan("2030-01-02", str(user.id), session)
     assert blank.revision == 0
     assert blank.document.blocks == []
 
-    saved = await update_daily_plan(
+    saved = update_daily_plan(
         "2030-01-02",
         DailyPlanUpdateRequest(
             expected_revision=0,
@@ -126,7 +123,7 @@ async def test_blank_plan_and_revision_conflict(
     )
     assert saved.revision == 1
 
-    updated = await update_daily_plan(
+    updated = update_daily_plan(
         "2030-01-02",
         DailyPlanUpdateRequest(
             expected_revision=1,
@@ -148,7 +145,7 @@ async def test_blank_plan_and_revision_conflict(
     assert [block.id for block in updated.document.blocks] == ["meeting"]
 
     with pytest.raises(HTTPException) as exc_info:
-        await update_daily_plan(
+        update_daily_plan(
             "2030-01-02",
             DailyPlanUpdateRequest(
                 expected_revision=0,
@@ -160,8 +157,7 @@ async def test_blank_plan_and_revision_conflict(
     assert exc_info.value.status_code == 409
 
 
-@pytest.mark.asyncio
-async def test_document_rejects_task_owned_by_another_user(
+def test_document_rejects_task_owned_by_another_user(
     session: Session, planning_data
 ) -> None:
     user = planning_data[0]
@@ -183,7 +179,7 @@ async def test_document_rejects_task_owned_by_another_user(
     session.commit()
 
     with pytest.raises(HTTPException) as exc_info:
-        await update_daily_plan(
+        update_daily_plan(
             "2030-01-02",
             DailyPlanUpdateRequest(
                 expected_revision=0,
@@ -213,8 +209,7 @@ async def test_document_rejects_task_owned_by_another_user(
     }
 
 
-@pytest.mark.asyncio
-async def test_document_validates_only_referenced_task_ids(
+def test_document_validates_only_referenced_task_ids(
     session: Session,
     planning_data,
     monkeypatch: pytest.MonkeyPatch,
@@ -229,7 +224,7 @@ async def test_document_validates_only_referenced_task_ids(
         fail_full_graph_load,
     )
 
-    saved = await update_daily_plan(
+    saved = update_daily_plan(
         "2030-01-06",
         DailyPlanUpdateRequest(
             expected_revision=0,
@@ -250,8 +245,7 @@ async def test_document_validates_only_referenced_task_ids(
     assert saved.revision == 1
 
 
-@pytest.mark.asyncio
-async def test_explicit_two_three_two_hour_slots_ignore_legacy_global_window(
+def test_explicit_two_three_two_hour_slots_ignore_legacy_global_window(
     session: Session, planning_data
 ) -> None:
     user, project, goal, first, second, _quick = planning_data
@@ -288,7 +282,7 @@ async def test_explicit_two_three_two_hour_slots_ignore_legacy_global_window(
             )
         ],
     )
-    await update_daily_plan(
+    update_daily_plan(
         "2030-01-12",
         DailyPlanUpdateRequest(
             expected_revision=0,
@@ -310,12 +304,11 @@ async def test_explicit_two_three_two_hour_slots_ignore_legacy_global_window(
     assert "availability_windows" not in generated.document.model_dump(mode="json")
 
 
-@pytest.mark.asyncio
-async def test_duration_only_draft_can_be_saved_but_cannot_generate(
+def test_duration_only_draft_can_be_saved_but_cannot_generate(
     session: Session, planning_data
 ) -> None:
     user = planning_data[0]
-    saved = await update_daily_plan(
+    saved = update_daily_plan(
         "2030-01-13",
         DailyPlanUpdateRequest(
             expected_revision=0,
@@ -339,8 +332,7 @@ async def test_duration_only_draft_can_be_saved_but_cannot_generate(
     assert not session.exec(select(Schedule)).all()
 
 
-@pytest.mark.asyncio
-async def test_generate_resolves_specific_and_filtered_directives(
+def test_generate_resolves_specific_and_filtered_directives(
     session: Session, planning_data
 ) -> None:
     user, project, goal, first, _second, _quick = planning_data
@@ -376,7 +368,7 @@ async def test_generate_resolves_specific_and_filtered_directives(
             ),
         ],
     )
-    saved = await update_daily_plan(
+    saved = update_daily_plan(
         "2030-01-02",
         DailyPlanUpdateRequest(expected_revision=0, document=document),
         str(user.id),
@@ -405,8 +397,7 @@ async def test_generate_resolves_specific_and_filtered_directives(
     assert generated.schedule.unused_minutes >= 0
 
 
-@pytest.mark.asyncio
-async def test_project_filter_excludes_quick_tasks_without_membership(
+def test_project_filter_excludes_quick_tasks_without_membership(
     session: Session, planning_data
 ) -> None:
     user, project, _goal, _first, _second, quick = planning_data
@@ -420,7 +411,7 @@ async def test_project_filter_excludes_quick_tasks_without_membership(
             )
         ]
     )
-    await update_daily_plan(
+    update_daily_plan(
         "2030-01-03",
         DailyPlanUpdateRequest(expected_revision=0, document=document),
         str(user.id),
@@ -434,8 +425,7 @@ async def test_project_filter_excludes_quick_tasks_without_membership(
     assert f"quick_{quick.id}" not in task_ids
 
 
-@pytest.mark.asyncio
-async def test_filter_directive_limits_total_minutes_and_time_window(
+def test_filter_directive_limits_total_minutes_and_time_window(
     session: Session, planning_data
 ) -> None:
     user, _project, goal, _first, _second, _quick = planning_data
@@ -457,7 +447,7 @@ async def test_filter_directive_limits_total_minutes_and_time_window(
             )
         ],
     )
-    await update_daily_plan(
+    update_daily_plan(
         "2030-01-09",
         DailyPlanUpdateRequest(expected_revision=0, document=document),
         str(user.id),
@@ -608,8 +598,7 @@ def test_directive_collections_have_safe_size_limits() -> None:
         )
 
 
-@pytest.mark.asyncio
-async def test_task_dependency_outside_directive_is_reported_as_blocked(
+def test_task_dependency_outside_directive_is_reported_as_blocked(
     session: Session, planning_data
 ) -> None:
     user, _project, _goal, dependent, prerequisite, _quick = planning_data
@@ -621,7 +610,7 @@ async def test_task_dependency_outside_directive_is_reported_as_blocked(
         )
     )
     session.commit()
-    await update_daily_plan(
+    update_daily_plan(
         "2030-01-07",
         DailyPlanUpdateRequest(
             expected_revision=0,
@@ -649,8 +638,7 @@ async def test_task_dependency_outside_directive_is_reported_as_blocked(
     assert diagnostic.reason == "依存タスクまたは依存ゴールが未完了です"
 
 
-@pytest.mark.asyncio
-async def test_goal_dependency_outside_filter_is_reported_as_blocked(
+def test_goal_dependency_outside_filter_is_reported_as_blocked(
     session: Session, planning_data
 ) -> None:
     user, project, prerequisite_goal, _first, _second, _quick = planning_data
@@ -679,7 +667,7 @@ async def test_goal_dependency_outside_filter_is_reported_as_blocked(
         ]
     )
     session.commit()
-    await update_daily_plan(
+    update_daily_plan(
         "2030-01-08",
         DailyPlanUpdateRequest(
             expected_revision=0,
@@ -707,8 +695,7 @@ async def test_goal_dependency_outside_filter_is_reported_as_blocked(
     assert diagnostic.reason == "依存タスクまたは依存ゴールが未完了です"
 
 
-@pytest.mark.asyncio
-async def test_completed_prerequisite_goal_does_not_block_dependent_tasks(
+def test_completed_prerequisite_goal_does_not_block_dependent_tasks(
     session: Session, planning_data
 ) -> None:
     user, project, prerequisite_goal, _first, _second, _quick = planning_data
@@ -739,7 +726,7 @@ async def test_completed_prerequisite_goal_does_not_block_dependent_tasks(
         ]
     )
     session.commit()
-    await update_daily_plan(
+    update_daily_plan(
         "2030-01-08",
         DailyPlanUpdateRequest(
             expected_revision=0,
@@ -769,12 +756,11 @@ async def test_completed_prerequisite_goal_does_not_block_dependent_tasks(
     }
 
 
-@pytest.mark.asyncio
-async def test_generate_persists_structured_solver_error(
+def test_generate_persists_structured_solver_error(
     session: Session, planning_data, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     user, _project, _goal, first, _second, _quick = planning_data
-    await update_daily_plan(
+    update_daily_plan(
         "2030-01-05",
         DailyPlanUpdateRequest(
             expected_revision=0,
@@ -810,8 +796,7 @@ async def test_generate_persists_structured_solver_error(
     assert generated.schedule.unscheduled_tasks[0].task_id == str(first.id)
 
 
-@pytest.mark.asyncio
-async def test_generate_deduplicates_existing_fixed_assignment(
+def test_generate_deduplicates_existing_fixed_assignment(
     session: Session, planning_data
 ) -> None:
     user, _project, _goal, first, _second, _quick = planning_data
@@ -827,7 +812,7 @@ async def test_generate_deduplicates_existing_fixed_assignment(
             )
         ]
     )
-    await update_daily_plan(
+    update_daily_plan(
         date_text,
         DailyPlanUpdateRequest(expected_revision=0, document=document),
         str(user.id),
@@ -862,8 +847,7 @@ async def test_generate_deduplicates_existing_fixed_assignment(
     assert [(item.start_time, item.slot_end) for item in fixed] == [("09:00", "09:30")]
 
 
-@pytest.mark.asyncio
-async def test_editing_future_pin_replaces_previous_generated_time(
+def test_editing_future_pin_replaces_previous_generated_time(
     session: Session, planning_data, monkeypatch
 ) -> None:
     user, _project, _goal, first, _second, _quick = planning_data
@@ -879,7 +863,7 @@ async def test_editing_future_pin_replaces_previous_generated_time(
             )
         ]
     )
-    await update_daily_plan(
+    update_daily_plan(
         date_text,
         DailyPlanUpdateRequest(
             expected_revision=0,
@@ -902,7 +886,7 @@ async def test_editing_future_pin_replaces_previous_generated_time(
     assert all(item.is_fixed for item in initial.schedule.assignments)
     document.blocks[0].start = "09:30"
     document.blocks[0].end = "10:30"
-    await update_daily_plan(
+    update_daily_plan(
         date_text,
         DailyPlanUpdateRequest(
             expected_revision=1,
@@ -923,13 +907,12 @@ async def test_editing_future_pin_replaces_previous_generated_time(
     ]
 
 
-@pytest.mark.asyncio
-async def test_generate_drops_deleted_future_fixed_assignment(
+def test_generate_drops_deleted_future_fixed_assignment(
     session: Session, planning_data
 ) -> None:
     user, _project, _goal, first, _second, _quick = planning_data
     date_text = "2030-01-10"
-    await update_daily_plan(
+    update_daily_plan(
         date_text,
         DailyPlanUpdateRequest(
             expected_revision=0,
@@ -1101,13 +1084,12 @@ def test_scheduler_input_applies_solver_config_overrides(
     )
 
 
-@pytest.mark.asyncio
-async def test_generate_today_can_place_work_before_current_time(
+def test_generate_today_can_place_work_before_current_time(
     session: Session, planning_data
 ) -> None:
     user, _project, _goal, first, _second, _quick = planning_data
     today = datetime.now(ZoneInfo("Asia/Tokyo")).date().isoformat()
-    await update_daily_plan(
+    update_daily_plan(
         today,
         DailyPlanUpdateRequest(
             expected_revision=0,
@@ -1133,13 +1115,10 @@ async def test_generate_today_can_place_work_before_current_time(
     assert generated.schedule.assignments[0].start_time == "00:00"
 
 
-@pytest.mark.asyncio
-async def test_generate_uses_requested_solver_config(
-    session: Session, planning_data
-) -> None:
+def test_generate_uses_requested_solver_config(session: Session, planning_data) -> None:
     user, _project, _goal, first, _second, _quick = planning_data
     date_text = "2030-01-13"
-    await update_daily_plan(
+    update_daily_plan(
         date_text,
         DailyPlanUpdateRequest(
             expected_revision=0,
@@ -1177,13 +1156,12 @@ async def test_generate_uses_requested_solver_config(
     assert all(item.duration_hours <= 0.5 for item in tuned_plan.schedule.assignments)
 
 
-@pytest.mark.asyncio
-async def test_generate_surfaces_overlapping_frozen_block_violations(
+def test_generate_surfaces_overlapping_frozen_block_violations(
     session: Session, planning_data
 ) -> None:
     user, _project, _goal, first, second, _quick = planning_data
     date_text = "2030-01-12"
-    await update_daily_plan(
+    update_daily_plan(
         date_text,
         DailyPlanUpdateRequest(
             expected_revision=0,
@@ -1218,8 +1196,7 @@ async def test_generate_surfaces_overlapping_frozen_block_violations(
     assert generated.schedule.violations[0].code == "overlapping_frozen_blocks"
 
 
-@pytest.mark.asyncio
-async def test_regular_task_action_records_time_and_completion(
+def test_regular_task_action_records_time_and_completion(
     session: Session, planning_data, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     user, _project, _goal, first, _second, _quick = planning_data
@@ -1232,7 +1209,7 @@ async def test_regular_task_action_records_time_and_completion(
         fail_full_graph_load,
     )
 
-    response = await apply_task_action(
+    response = apply_task_action(
         datetime(2030, 1, 2).strftime("%Y-%m-%d"),
         TaskActionRequest(
             task_ref=TaskRef(source="task", id=first.id),
@@ -1250,7 +1227,6 @@ async def test_regular_task_action_records_time_and_completion(
     assert [log.actual_minutes for log in logs] == [45]
 
 
-@pytest.mark.asyncio
 @pytest.mark.parametrize(
     "initial_status,expected_status",
     [
@@ -1260,7 +1236,7 @@ async def test_regular_task_action_records_time_and_completion(
         (TaskStatus.CANCELLED, TaskStatus.CANCELLED),
     ],
 )
-async def test_continue_records_work_and_advances_only_pending_tasks(
+def test_continue_records_work_and_advances_only_pending_tasks(
     session: Session,
     planning_data,
     initial_status: TaskStatus,
@@ -1270,7 +1246,7 @@ async def test_continue_records_work_and_advances_only_pending_tasks(
     first.status = initial_status
     session.add(first)
     session.commit()
-    response = await apply_task_action(
+    response = apply_task_action(
         "2030-01-02",
         TaskActionRequest(
             task_ref=TaskRef(source="task", id=first.id),
@@ -1289,13 +1265,10 @@ async def test_continue_records_work_and_advances_only_pending_tasks(
     ] == [25]
 
 
-@pytest.mark.asyncio
-async def test_quick_task_action_only_completes(
-    session: Session, planning_data
-) -> None:
+def test_quick_task_action_only_completes(session: Session, planning_data) -> None:
     user, _project, _goal, _first, _second, quick = planning_data
 
-    response = await apply_task_action(
+    response = apply_task_action(
         "2030-01-02",
         TaskActionRequest(
             task_ref=TaskRef(source="quick_task", id=quick.id),
@@ -1308,8 +1281,7 @@ async def test_quick_task_action_only_completes(
     assert response.status == "completed"
 
 
-@pytest.mark.asyncio
-async def test_rich_daily_note_round_trip_preserves_formatting_and_schedule(
+def test_rich_daily_note_round_trip_preserves_formatting_and_schedule(
     session: Session, planning_data
 ) -> None:
     from humancompiler_api.routers.daily_plans import TextBlock
@@ -1339,7 +1311,7 @@ async def test_rich_daily_note_round_trip_preserves_formatting_and_schedule(
             ),
         ]
     )
-    await update_daily_plan(
+    update_daily_plan(
         "2030-01-02",
         DailyPlanUpdateRequest(expected_revision=0, document=document),
         str(user.id),
@@ -1370,13 +1342,13 @@ async def test_rich_daily_note_round_trip_preserves_formatting_and_schedule(
             },
         )
     )
-    await update_daily_plan(
+    update_daily_plan(
         "2030-01-02",
         DailyPlanUpdateRequest(expected_revision=1, document=document),
         str(user.id),
         session,
     )
-    loaded = await get_daily_plan("2030-01-02", str(user.id), session)
+    loaded = get_daily_plan("2030-01-02", str(user.id), session)
     assert loaded.document == document
     assert loaded.schedule == generated.schedule
 
@@ -1391,8 +1363,7 @@ def test_rich_daily_note_rejects_oversized_and_embedded_schedule_nodes() -> None
         TextBlock(id="hidden-schedule", content={"type": "dailyPlanBlock", "attrs": {}})
 
 
-@pytest.mark.asyncio
-async def test_notebook_history_search_is_owned_literal_and_paginated(
+def test_notebook_history_search_is_owned_literal_and_paginated(
     session: Session, planning_data
 ) -> None:
     from datetime import date
@@ -1408,7 +1379,7 @@ async def test_notebook_history_search_is_owned_literal_and_paginated(
         (user, "2030-01-03", "論文の結果"),
         (other, "2030-01-04", "論文 他のユーザーの秘密"),
     ]:
-        await update_daily_plan(
+        update_daily_plan(
             day,
             DailyPlanUpdateRequest(
                 expected_revision=0,
@@ -1419,17 +1390,17 @@ async def test_notebook_history_search_is_owned_literal_and_paginated(
             str(owner.id),
             session,
         )
-    await update_daily_plan(
+    update_daily_plan(
         "2030-01-05",
         DailyPlanUpdateRequest(expected_revision=0, document=DailyPlanDocumentV1()),
         str(user.id),
         session,
     )
 
-    page = await list_daily_plans(limit=2, user_id=str(user.id), session=session)
+    page = list_daily_plans(limit=2, user_id=str(user.id), session=session)
     assert [item.date for item in page.items] == ["2030-01-03", "2030-01-02"]
     assert page.next_cursor == "2030-01-02"
-    older = await list_daily_plans(
+    older = list_daily_plans(
         before=date.fromisoformat(page.next_cursor),
         limit=2,
         user_id=str(user.id),
@@ -1437,13 +1408,11 @@ async def test_notebook_history_search_is_owned_literal_and_paginated(
     )
     assert [item.date for item in older.items] == ["2030-01-01"]
     assert older.next_cursor is None
-    matched = await list_daily_plans(
-        query="論文", user_id=str(user.id), session=session
-    )
+    matched = list_daily_plans(query="論文", user_id=str(user.id), session=session)
     assert [item.date for item in matched.items] == ["2030-01-03", "2030-01-01"]
-    literal = await list_daily_plans(query="%_", user_id=str(user.id), session=session)
+    literal = list_daily_plans(query="%_", user_id=str(user.id), session=session)
     assert [item.date for item in literal.items] == ["2030-01-02"]
-    ranged = await list_daily_plans(
+    ranged = list_daily_plans(
         date_from=date(2030, 1, 2),
         date_to=date(2030, 1, 2),
         user_id=str(user.id),
@@ -1451,7 +1420,7 @@ async def test_notebook_history_search_is_owned_literal_and_paginated(
     )
     assert [item.date for item in ranged.items] == ["2030-01-02"]
     with pytest.raises(HTTPException) as exc:
-        await list_daily_plans(
+        list_daily_plans(
             date_from=date(2030, 2, 1),
             date_to=date(2030, 1, 1),
             user_id=str(user.id),
@@ -1460,8 +1429,7 @@ async def test_notebook_history_search_is_owned_literal_and_paginated(
     assert exc.value.status_code == 400
 
 
-@pytest.mark.asyncio
-async def test_notebook_history_updates_search_and_shows_match_context(
+def test_notebook_history_updates_search_and_shows_match_context(
     session: Session, planning_data
 ) -> None:
     from humancompiler_api.routers.daily_plans import TextBlock, list_daily_plans
@@ -1471,7 +1439,7 @@ async def test_notebook_history_updates_search_and_shows_match_context(
         (0, "old keyword"),
         (1, "導入 " * 100 + "調査結果 Match TARGET"),
     ]:
-        await update_daily_plan(
+        update_daily_plan(
             "2030-01-02",
             DailyPlanUpdateRequest(
                 expected_revision=revision,
@@ -1483,16 +1451,14 @@ async def test_notebook_history_updates_search_and_shows_match_context(
             session,
         )
     assert (
-        await list_daily_plans(
-            query="old keyword", user_id=str(user.id), session=session
-        )
+        list_daily_plans(query="old keyword", user_id=str(user.id), session=session)
     ).items == []
     assert (
-        await list_daily_plans(
+        list_daily_plans(
             query="internal-only-id", user_id=str(user.id), session=session
         )
     ).items == []
-    result = await list_daily_plans(
+    result = list_daily_plans(
         query="match target", user_id=str(user.id), session=session
     )
     assert len(result.items) == 1
@@ -1501,8 +1467,7 @@ async def test_notebook_history_updates_search_and_shows_match_context(
     assert result.items[0].revision == 2
 
 
-@pytest.mark.asyncio
-async def test_schedule_line_notes_are_saved_and_searchable(
+def test_schedule_line_notes_are_saved_and_searchable(
     session: Session, planning_data
 ) -> None:
     from humancompiler_api.routers.daily_plans import (
@@ -1529,24 +1494,22 @@ async def test_schedule_line_notes_are_saved_and_searchable(
             ),
         ]
     )
-    await update_daily_plan(
+    update_daily_plan(
         "2030-03-01",
         DailyPlanUpdateRequest(expected_revision=0, document=document),
         user_id,
         session,
     )
 
-    loaded = await get_daily_plan("2030-03-01", user_id, session)
+    loaded = get_daily_plan("2030-03-01", user_id, session)
     assert [block.note for block in loaded.document.blocks] == [
         "命名は /v2 に揃える\n認可の件は確認中",
         "午後はテストを書く",
     ]
-    result = await list_daily_plans(query="認可の件", user_id=user_id, session=session)
+    result = list_daily_plans(query="認可の件", user_id=user_id, session=session)
     assert [item.date for item in result.items] == ["2030-03-01"]
     assert "認可の件は確認中" in result.items[0].preview
-    result = await list_daily_plans(
-        query="テストを書く", user_id=user_id, session=session
-    )
+    result = list_daily_plans(query="テストを書く", user_id=user_id, session=session)
     assert [item.date for item in result.items] == ["2030-03-01"]
 
 
@@ -1566,10 +1529,7 @@ def test_schedule_line_note_length_is_limited():
     assert error.value.errors()[0]["loc"] == ("note",)
 
 
-@pytest.mark.asyncio
-async def test_long_notebook_paragraph_is_saved_without_truncation(
-    session, planning_data
-):
+def test_long_notebook_paragraph_is_saved_without_truncation(session, planning_data):
     from humancompiler_api.routers.daily_plans import TextBlock
 
     body = "研究" * 4000
@@ -1577,14 +1537,14 @@ async def test_long_notebook_paragraph_is_saved_without_truncation(
     document = DailyPlanDocumentV1(
         blocks=[TextBlock(id="long", text=body, content=content)]
     )
-    saved = await update_daily_plan(
+    saved = update_daily_plan(
         "2030-02-01",
         DailyPlanUpdateRequest(expected_revision=0, document=document),
         str(planning_data[0].id),
         session,
     )
     assert saved.document.blocks[0].text == body
-    loaded = await get_daily_plan("2030-02-01", str(planning_data[0].id), session)
+    loaded = get_daily_plan("2030-02-01", str(planning_data[0].id), session)
     assert loaded.document.blocks[0].content == content
 
 
@@ -1789,8 +1749,7 @@ def test_history_preview_keeps_original_offsets_for_length_changing_lowercase():
 @pytest.mark.parametrize(
     "node_type", ["bulletList", "orderedList", "taskList", "blockquote"]
 )
-@pytest.mark.asyncio
-async def test_editor_nested_metadata_is_normalized_on_save_and_load(
+def test_editor_nested_metadata_is_normalized_on_save_and_load(
     session, planning_data, node_type
 ):
     from copy import deepcopy
@@ -1817,7 +1776,7 @@ async def test_editor_nested_metadata_is_normalized_on_save_and_load(
     document = DailyPlanDocumentV1(
         blocks=[TextBlock(id="stable-id", text="追記メモ", content=raw)]
     )
-    saved = await update_daily_plan(
+    saved = update_daily_plan(
         "2030-02-02",
         DailyPlanUpdateRequest(expected_revision=0, document=document),
         str(planning_data[0].id),
@@ -1826,7 +1785,7 @@ async def test_editor_nested_metadata_is_normalized_on_save_and_load(
     assert saved.document.blocks[0].id == "stable-id"
     assert "planId" not in str(saved.document.model_dump())
     assert raw == original  # validation must not mutate caller-owned/stored JSON
-    loaded = await get_daily_plan("2030-02-02", str(planning_data[0].id), session)
+    loaded = get_daily_plan("2030-02-02", str(planning_data[0].id), session)
     assert loaded.document == saved.document
     if node_type == "taskList":
         assert (
@@ -1834,10 +1793,7 @@ async def test_editor_nested_metadata_is_normalized_on_save_and_load(
         )
 
 
-@pytest.mark.asyncio
-async def test_loads_existing_notebook_with_nested_editor_metadata(
-    session, planning_data
-):
+def test_loads_existing_notebook_with_nested_editor_metadata(session, planning_data):
     from datetime import date
 
     content = {
@@ -1869,7 +1825,7 @@ async def test_loads_existing_notebook_with_nested_editor_metadata(
         )
     )
     session.commit()
-    loaded = await get_daily_plan("2030-02-03", str(planning_data[0].id), session)
+    loaded = get_daily_plan("2030-02-03", str(planning_data[0].id), session)
     assert loaded.document.blocks[0].id == "existing"
     assert "planId" not in str(loaded.document.model_dump())
     assert loaded.document.blocks[0].text == "過去の引用"
@@ -1915,15 +1871,12 @@ def test_oversized_note_request_is_rejected_before_json_parsing():
     assert response.status_code == 413
 
 
-@pytest.mark.asyncio
-async def test_history_ignores_blank_notes_and_leading_blank_lines(
-    session, planning_data
-):
+def test_history_ignores_blank_notes_and_leading_blank_lines(session, planning_data):
     from humancompiler_api.routers.daily_plans import list_daily_plans
 
     user_id = str(planning_data[0].id)
     for day, text in [("2030-01-01", "\t　\n"), ("2030-01-02", "\n買い物リスト\n牛乳")]:
-        await update_daily_plan(
+        update_daily_plan(
             day,
             DailyPlanUpdateRequest(
                 expected_revision=0,
@@ -1944,21 +1897,18 @@ async def test_history_ignores_blank_notes_and_leading_blank_lines(
     row.search_text = "\n買い物リスト\n牛乳"
     session.add(row)
     session.commit()
-    result = await list_daily_plans(
+    result = list_daily_plans(
         query="", before=None, limit=20, user_id=user_id, session=session
     )
     assert len(result.items) == 1
     assert result.items[0].title == "買い物リスト"
 
 
-@pytest.mark.asyncio
 @pytest.mark.parametrize("action", ["continue", "complete"])
 @pytest.mark.parametrize("comment", [None, "", "研究の結果を整理した", "あ" * 500])
-async def test_task_action_persists_optional_comment(
-    session, planning_data, action, comment
-):
+def test_task_action_persists_optional_comment(session, planning_data, action, comment):
     user, _, _, task, _, _ = planning_data
-    await apply_task_action(
+    apply_task_action(
         "2030-01-02",
         TaskActionRequest(
             task_ref=TaskRef(source="task", id=task.id),
@@ -1993,8 +1943,7 @@ def test_task_action_rejects_comment_over_500_characters():
         )
 
 
-@pytest.mark.asyncio
-async def test_fixed_completion_round_trips_without_changing_task_or_logs(
+def test_fixed_completion_round_trips_without_changing_task_or_logs(
     session, planning_data
 ):
     user, _, _, task, _, _ = planning_data
@@ -2009,7 +1958,7 @@ async def test_fixed_completion_round_trips_without_changing_task_or_logs(
     revision = 0
     for completed in [True, False]:
         block.completed = completed
-        saved = await update_daily_plan(
+        saved = update_daily_plan(
             "2030-01-02",
             DailyPlanUpdateRequest(
                 expected_revision=revision, document=DailyPlanDocumentV1(blocks=[block])
@@ -2018,19 +1967,16 @@ async def test_fixed_completion_round_trips_without_changing_task_or_logs(
             session,
         )
         revision = saved.revision
-        loaded = await get_daily_plan("2030-01-02", str(user.id), session)
+        loaded = get_daily_plan("2030-01-02", str(user.id), session)
         assert loaded.document.blocks[0].completed is completed
     session.refresh(task)
     assert task.status == TaskStatus.PENDING
     assert session.exec(select(Log)).all() == []
 
 
-@pytest.mark.asyncio
-async def test_completed_fixed_task_keeps_its_time_when_regenerated(
-    session, planning_data
-):
+def test_completed_fixed_task_keeps_its_time_when_regenerated(session, planning_data):
     user, _, _, task, _, _ = planning_data
-    await update_daily_plan(
+    update_daily_plan(
         "2030-01-04",
         DailyPlanUpdateRequest(
             expected_revision=0,

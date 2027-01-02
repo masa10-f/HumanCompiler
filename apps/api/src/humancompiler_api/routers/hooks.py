@@ -21,7 +21,7 @@ router = APIRouter(prefix="/hooks", tags=["hooks"])
     response_model=QuickTaskResponse,
     status_code=status.HTTP_201_CREATED,
 )
-async def create_quick_task_from_hook(
+def create_quick_task_from_hook(
     task_data: QuickTaskCreate,
     session: Annotated[Session, Depends(get_session)],
     principal: Annotated[

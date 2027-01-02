@@ -34,7 +34,7 @@ router = APIRouter(prefix="/api/user/agent-tokens", tags=["agent-tokens"])
 
 @router.get("", response_model=list[AgentTokenResponse])
 @router.get("/", response_model=list[AgentTokenResponse], include_in_schema=False)
-async def list_agent_tokens(
+def list_agent_tokens(
     session: Annotated[Session, Depends(get_session)],
     current_user: Annotated[AuthUser, Depends(get_current_user)],
 ) -> list[AgentTokenResponse]:
@@ -58,7 +58,7 @@ async def list_agent_tokens(
     status_code=status.HTTP_201_CREATED,
     include_in_schema=False,
 )
-async def create_agent_token(
+def create_agent_token(
     token_data: AgentTokenCreate,
     session: Annotated[Session, Depends(get_session)],
     current_user: Annotated[AuthUser, Depends(get_current_user)],
@@ -96,7 +96,7 @@ async def list_agent_scopes(
 
 
 @router.delete("/{token_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def revoke_agent_token(
+def revoke_agent_token(
     token_id: str,
     session: Annotated[Session, Depends(get_session)],
     current_user: Annotated[AuthUser, Depends(get_current_user)],
@@ -108,7 +108,7 @@ async def revoke_agent_token(
 
 
 @router.get("/{token_id}/audit-logs", response_model=list[AgentAuditLogResponse])
-async def list_agent_token_audit_logs(
+def list_agent_token_audit_logs(
     token_id: str,
     session: Annotated[Session, Depends(get_session)],
     current_user: Annotated[AuthUser, Depends(get_current_user)],

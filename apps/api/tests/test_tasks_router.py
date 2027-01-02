@@ -32,8 +32,7 @@ def test_create_task_keeps_no_slash_route_out_of_schema():
     assert routes_by_path["/tasks"].include_in_schema is False
 
 
-@pytest.mark.asyncio
-async def test_create_task_logs_only_task_id_and_user_id(monkeypatch, caplog):
+def test_create_task_logs_only_task_id_and_user_id(monkeypatch, caplog):
     """Task creation logs should not include user-authored task content."""
     user_id = UUID("12345678-1234-1234-1234-123456789012")
     goal_id = uuid4()
@@ -61,7 +60,7 @@ async def test_create_task_logs_only_task_id_and_user_id(monkeypatch, caplog):
     monkeypatch.setattr(tasks.task_service, "create_task", create_task)
 
     with caplog.at_level(logging.INFO, logger=tasks.logger.name):
-        response = await tasks.create_task(
+        response = tasks.create_task(
             task_data,
             session=None,
             current_user=AuthUser(user_id=user_id, email="test@example.com"),

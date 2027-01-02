@@ -146,7 +146,7 @@ intake_router = APIRouter(route_class=BodyCappedRoute)
         }
     },
 )
-async def create_proposal(
+def create_proposal(
     data: ProposalCreateRequest,
     response: Response,
     session: Annotated[Session, Depends(get_session)],
@@ -177,7 +177,7 @@ router.include_router(intake_router)
         f"{ACCEPTED_EXPERIMENTS_GUIDE}"
     ),
 )
-async def list_proposals(
+def list_proposals(
     session: Annotated[Session, Depends(get_session)],
     principal: Annotated[
         AgentPrincipal, Depends(require_scope(AgentScope.PROPOSALS_READ))
@@ -216,7 +216,7 @@ async def list_proposals(
     response_model=AgentProposalResponse,
     summary="Get one proposal",
 )
-async def get_proposal(
+def get_proposal(
     proposal_id: UUID,
     session: Annotated[Session, Depends(get_session)],
     principal: Annotated[

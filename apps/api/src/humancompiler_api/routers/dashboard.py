@@ -69,7 +69,7 @@ def _to_recent_item(
 
 
 @router.get("/recent-items", response_model=list[RecentItemResponse])
-async def get_recent_items(
+def get_recent_items(
     session: Annotated[Session, Depends(get_session)],
     current_user: Annotated[AuthUser, Depends(get_current_user)],
     limit: Annotated[int, Query(ge=1, le=20)] = 5,

@@ -70,7 +70,7 @@ def get_session() -> Generator[Session, None, None]:
         500: {"model": ErrorResponse, "description": "Report generation failed"},
     },
 )
-async def generate_weekly_report(
+def generate_weekly_report(
     request: WeeklyReportRequest,
     session: Annotated[Session, Depends(get_session)],
     current_user: Annotated[AuthUser, Depends(get_current_user)],

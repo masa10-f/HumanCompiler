@@ -97,7 +97,7 @@ def _task_response(session: Session, user_id: UUID, task_id: UUID) -> TaskRespon
         "a missing one both give 404."
     ),
 )
-async def create_goal(
+def create_goal(
     data: AgentGoalCreate,
     session: Annotated[Session, Depends(get_session)],
     principal: Annotated[
@@ -116,7 +116,7 @@ async def create_goal(
         f"{UPDATE_GUIDE} A status change must be an allowed transition, else 422."
     ),
 )
-async def update_goal(
+def update_goal(
     goal_id: UUID,
     data: AgentGoalUpdate,
     session: Annotated[Session, Depends(get_session)],
@@ -142,7 +142,7 @@ async def update_goal(
         "overview."
     ),
 )
-async def create_task(
+def create_task(
     data: AgentTaskCreate,
     session: Annotated[Session, Depends(get_session)],
     principal: Annotated[
@@ -166,7 +166,7 @@ async def create_task(
         "not change the task's updated_at."
     ),
 )
-async def update_task(
+def update_task(
     task_id: UUID,
     data: AgentTaskUpdate,
     session: Annotated[Session, Depends(get_session)],
@@ -197,7 +197,7 @@ async def update_task(
         "answer is 200 instead of 201. Not a destructive change."
     ),
 )
-async def add_task_dependency(
+def add_task_dependency(
     task_id: UUID,
     data: AgentDependencyCreate,
     response: Response,
@@ -225,7 +225,7 @@ async def add_task_dependency(
         "does not exist gives 404."
     ),
 )
-async def remove_task_dependency(
+def remove_task_dependency(
     task_id: UUID,
     depends_on_task_id: UUID,
     session: Annotated[Session, Depends(get_session)],
@@ -252,7 +252,7 @@ async def remove_task_dependency(
         "a destructive change."
     ),
 )
-async def create_log(
+def create_log(
     data: AgentLogCreate,
     session: Annotated[Session, Depends(get_session)],
     principal: Annotated[AgentPrincipal, Depends(require_scope(AgentScope.LOGS_WRITE))],
@@ -277,7 +277,7 @@ notes_router = APIRouter(route_class=body_capped_route(NOTE_MAX_BODY_BYTES))
         f"{NOTE_GUIDE}"
     ),
 )
-async def append_note(
+def append_note(
     kind: NoteTargetKind,
     target_id: UUID,
     data: AgentNoteAppend,
@@ -309,7 +309,7 @@ async def append_note(
         f"again and retry. {NOTE_GUIDE}"
     ),
 )
-async def replace_note(
+def replace_note(
     kind: NoteTargetKind,
     target_id: UUID,
     data: AgentNoteReplace,

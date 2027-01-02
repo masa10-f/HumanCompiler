@@ -20,8 +20,7 @@ def mock_session():
 
 
 # Mock workload analysis tests
-@pytest.mark.asyncio
-async def test_analyze_workload_success(mock_session):
+def test_analyze_workload_success(mock_session):
     """Test successful workload analysis"""
     expected_result = {
         "success": True,
@@ -41,7 +40,7 @@ async def test_analyze_workload_success(mock_session):
         "humancompiler_api.ai.analysis_cache.analyze_workload_cached",
         return_value=expected_result,
     ):
-        result = await analyze_workload(
+        result = analyze_workload(
             None, "87654321-4321-8765-4321-876543218765", mock_session
         )
 
@@ -51,8 +50,7 @@ async def test_analyze_workload_success(mock_session):
         assert "recommendations" in result
 
 
-@pytest.mark.asyncio
-async def test_analyze_workload_with_project_filter(mock_session):
+def test_analyze_workload_with_project_filter(mock_session):
     """Test workload analysis with specific projects"""
     expected_result = {
         "success": True,
@@ -72,7 +70,7 @@ async def test_analyze_workload_with_project_filter(mock_session):
         "humancompiler_api.ai.analysis_cache.analyze_workload_cached",
         return_value=expected_result,
     ):
-        result = await analyze_workload(
+        result = analyze_workload(
             ["project-1"], "87654321-4321-8765-4321-876543218765", mock_session
         )
 
@@ -80,8 +78,7 @@ async def test_analyze_workload_with_project_filter(mock_session):
         assert result["analysis"]["total_estimated_hours"] == 5.0
 
 
-@pytest.mark.asyncio
-async def test_analyze_workload_overload_recommendations(mock_session):
+def test_analyze_workload_overload_recommendations(mock_session):
     """Test workload analysis with overload situation"""
     expected_result = {
         "success": True,
@@ -103,7 +100,7 @@ async def test_analyze_workload_overload_recommendations(mock_session):
         "humancompiler_api.ai.analysis_cache.analyze_workload_cached",
         return_value=expected_result,
     ):
-        result = await analyze_workload(
+        result = analyze_workload(
             None, "87654321-4321-8765-4321-876543218765", mock_session
         )
 
@@ -115,8 +112,7 @@ async def test_analyze_workload_overload_recommendations(mock_session):
         )
 
 
-@pytest.mark.asyncio
-async def test_analyze_workload_with_overdue_tasks(mock_session):
+def test_analyze_workload_with_overdue_tasks(mock_session):
     """Test workload analysis with overdue tasks"""
     expected_result = {
         "success": True,
@@ -136,7 +132,7 @@ async def test_analyze_workload_with_overdue_tasks(mock_session):
         "humancompiler_api.ai.analysis_cache.analyze_workload_cached",
         return_value=expected_result,
     ):
-        result = await analyze_workload(
+        result = analyze_workload(
             None, "87654321-4321-8765-4321-876543218765", mock_session
         )
 
@@ -149,8 +145,7 @@ async def test_analyze_workload_with_overdue_tasks(mock_session):
 
 
 # Mock priority suggestion tests
-@pytest.mark.asyncio
-async def test_suggest_task_priorities_success(mock_session):
+def test_suggest_task_priorities_success(mock_session):
     """Test successful priority suggestions"""
     expected_result = {
         "success": True,
@@ -187,7 +182,7 @@ async def test_suggest_task_priorities_success(mock_session):
         "humancompiler_api.ai.analysis_cache.suggest_priorities_cached",
         return_value=expected_result,
     ):
-        result = await suggest_task_priorities(
+        result = suggest_task_priorities(
             None, "87654321-4321-8765-4321-876543218765", mock_session
         )
 
@@ -196,8 +191,7 @@ async def test_suggest_task_priorities_success(mock_session):
         assert len(result["priority_suggestions"]) == 2
 
 
-@pytest.mark.asyncio
-async def test_suggest_task_priorities_specific_project(mock_session):
+def test_suggest_task_priorities_specific_project(mock_session):
     """Test priority suggestions for specific project"""
     expected_result = {
         "success": True,
@@ -227,7 +221,7 @@ async def test_suggest_task_priorities_specific_project(mock_session):
         "humancompiler_api.ai.analysis_cache.suggest_priorities_cached",
         return_value=expected_result,
     ):
-        result = await suggest_task_priorities(
+        result = suggest_task_priorities(
             "project-1", "87654321-4321-8765-4321-876543218765", mock_session
         )
 
@@ -235,8 +229,7 @@ async def test_suggest_task_priorities_specific_project(mock_session):
         assert result["total_tasks_analyzed"] == 1
 
 
-@pytest.mark.asyncio
-async def test_suggest_task_priorities_project_not_found(mock_session):
+def test_suggest_task_priorities_project_not_found(mock_session):
     """Test priority suggestions when project not found"""
     expected_result = {"success": False, "error": "Project not found"}
 
@@ -245,7 +238,7 @@ async def test_suggest_task_priorities_project_not_found(mock_session):
         return_value=expected_result,
     ):
         with pytest.raises(HTTPException) as exc_info:
-            await suggest_task_priorities(
+            suggest_task_priorities(
                 "nonexistent-project",
                 "87654321-4321-8765-4321-876543218765",
                 mock_session,
@@ -254,8 +247,7 @@ async def test_suggest_task_priorities_project_not_found(mock_session):
         assert exc_info.value.status_code == status.HTTP_404_NOT_FOUND
 
 
-@pytest.mark.asyncio
-async def test_suggest_task_priorities_scoring_algorithm(mock_session):
+def test_suggest_task_priorities_scoring_algorithm(mock_session):
     """Test priority scoring algorithm with different task types"""
     expected_result = {
         "success": True,
@@ -299,7 +291,7 @@ async def test_suggest_task_priorities_scoring_algorithm(mock_session):
         "humancompiler_api.ai.analysis_cache.suggest_priorities_cached",
         return_value=expected_result,
     ):
-        result = await suggest_task_priorities(
+        result = suggest_task_priorities(
             None, "87654321-4321-8765-4321-876543218765", mock_session
         )
 

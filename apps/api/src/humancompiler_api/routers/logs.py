@@ -40,7 +40,7 @@ def get_session() -> Generator[Session, None, None]:
         404: {"model": ErrorResponse, "description": "Task not found"},
     },
 )
-async def create_log(
+def create_log(
     log_data: LogCreate,
     session: Annotated[Session, Depends(get_session)],
     current_user: Annotated[AuthUser, Depends(get_current_user)],
@@ -92,7 +92,7 @@ async def create_log(
         400: {"model": ErrorResponse, "description": "Invalid task IDs"},
     },
 )
-async def get_logs_batch(
+def get_logs_batch(
     task_ids: Annotated[str, Query(description="Comma-separated task IDs")],
     session: Annotated[Session, Depends(get_session)],
     current_user: Annotated[AuthUser, Depends(get_current_user)],
@@ -181,7 +181,7 @@ async def get_logs_batch(
         404: {"model": ErrorResponse, "description": "Task not found"},
     },
 )
-async def get_logs_by_task(
+def get_logs_by_task(
     task_id: str,
     session: Annotated[Session, Depends(get_session)],
     current_user: Annotated[AuthUser, Depends(get_current_user)],
@@ -239,7 +239,7 @@ async def get_logs_by_task(
         404: {"model": ErrorResponse, "description": "Log not found"},
     },
 )
-async def get_log(
+def get_log(
     log_id: str,
     session: Annotated[Session, Depends(get_session)],
     current_user: Annotated[AuthUser, Depends(get_current_user)],
@@ -265,7 +265,7 @@ async def get_log(
         404: {"model": ErrorResponse, "description": "Log not found"},
     },
 )
-async def update_log(
+def update_log(
     log_id: str,
     log_data: LogUpdate,
     session: Annotated[Session, Depends(get_session)],
@@ -283,7 +283,7 @@ async def update_log(
         404: {"model": ErrorResponse, "description": "Log not found"},
     },
 )
-async def delete_log(
+def delete_log(
     log_id: str,
     session: Annotated[Session, Depends(get_session)],
     current_user: Annotated[AuthUser, Depends(get_current_user)],

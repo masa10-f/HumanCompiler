@@ -254,7 +254,7 @@ def note_response(session: Session, note: ContextNote) -> ContextNoteWithLogResp
         403: {"model": ErrorResponse, "description": "Not authorized"},
     },
 )
-async def get_project_note(
+def get_project_note(
     project_id: UUID,
     section: SectionQuery = NoteSection.OVERVIEW,
     session: Session = Depends(get_session),
@@ -277,7 +277,7 @@ async def get_project_note(
         409: {"description": "The note changed since expected_updated_at"},
     },
 )
-async def update_project_note(
+def update_project_note(
     project_id: UUID,
     note_data: ContextNoteUpdate,
     section: SectionQuery = NoteSection.OVERVIEW,
@@ -308,7 +308,7 @@ async def update_project_note(
         403: {"model": ErrorResponse, "description": "Not authorized"},
     },
 )
-async def get_goal_note(
+def get_goal_note(
     goal_id: UUID,
     section: SectionQuery = NoteSection.OVERVIEW,
     session: Session = Depends(get_session),
@@ -331,7 +331,7 @@ async def get_goal_note(
         409: {"description": "The note changed since expected_updated_at"},
     },
 )
-async def update_goal_note(
+def update_goal_note(
     goal_id: UUID,
     note_data: ContextNoteUpdate,
     section: SectionQuery = NoteSection.OVERVIEW,
@@ -362,7 +362,7 @@ async def update_goal_note(
         403: {"model": ErrorResponse, "description": "Not authorized"},
     },
 )
-async def get_task_note(
+def get_task_note(
     task_id: UUID,
     section: SectionQuery = NoteSection.OVERVIEW,
     session: Session = Depends(get_session),
@@ -385,7 +385,7 @@ async def get_task_note(
         409: {"description": "The note changed since expected_updated_at"},
     },
 )
-async def update_task_note(
+def update_task_note(
     task_id: UUID,
     note_data: ContextNoteUpdate,
     section: SectionQuery = NoteSection.OVERVIEW,
@@ -415,7 +415,7 @@ async def update_task_note(
         403: {"model": ErrorResponse, "description": "Not authorized"},
     },
 )
-async def get_task_note_markdown(
+def get_task_note_markdown(
     task_id: UUID,
     session: Session = Depends(get_session),
     current_user: AuthUser = Depends(get_current_user),

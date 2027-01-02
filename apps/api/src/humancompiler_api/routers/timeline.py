@@ -278,7 +278,7 @@ def build_project_timeline(
 
 
 @router.get("/projects/{project_id}", response_model=ProjectTimelineResponse)
-async def get_project_timeline(
+def get_project_timeline(
     project_id: UUID,
     start_date: datetime = Query(None, description="Timeline start date"),
     end_date: datetime = Query(None, description="Timeline end date"),
@@ -362,7 +362,7 @@ async def get_project_timeline(
 
 
 @router.get("/overview", response_model=TimelineOverviewResponse)
-async def get_timeline_overview(
+def get_timeline_overview(
     start_date: datetime = Query(None, description="Timeline start date"),
     end_date: datetime = Query(None, description="Timeline end date"),
     current_user: AuthUser = Depends(get_current_user),

@@ -43,7 +43,7 @@ def get_session() -> Generator[Session, None, None]:
     },
     include_in_schema=False,  # Don't duplicate in OpenAPI schema
 )
-async def create_project(
+def create_project(
     project_data: ProjectCreate,
     session: Annotated[Session, Depends(get_session)],
     current_user: Annotated[AuthUser, Depends(get_current_user)],
@@ -64,7 +64,7 @@ async def create_project(
     response_model=list[ProjectResponse],
     include_in_schema=False,  # Don't duplicate in OpenAPI schema
 )
-async def get_projects(
+def get_projects(
     session: Annotated[Session, Depends(get_session)],
     current_user: Annotated[AuthUser, Depends(get_current_user)],
     skip: Annotated[int, Query(ge=0)] = 0,
@@ -113,7 +113,7 @@ async def get_projects(
     },
     include_in_schema=False,  # Don't duplicate in OpenAPI schema
 )
-async def get_project(
+def get_project(
     project_id: UUID,
     session: Annotated[Session, Depends(get_session)],
     current_user: Annotated[AuthUser, Depends(get_current_user)],
@@ -147,7 +147,7 @@ async def get_project(
     },
     include_in_schema=False,  # Don't duplicate in OpenAPI schema
 )
-async def update_project(
+def update_project(
     project_id: UUID,
     project_data: ProjectUpdate,
     session: Annotated[Session, Depends(get_session)],
@@ -175,7 +175,7 @@ async def update_project(
     },
     include_in_schema=False,  # Don't duplicate in OpenAPI schema
 )
-async def delete_project(
+def delete_project(
     project_id: UUID,
     session: Annotated[Session, Depends(get_session)],
     current_user: Annotated[AuthUser, Depends(get_current_user)],
